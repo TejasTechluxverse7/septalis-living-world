@@ -54,6 +54,7 @@ export class HeroController {
     this.vx = 0;
     this.vy = 0;
     this.aimAngle = 0;
+    this.cameraYaw = null; // Set in 3D Third-Person Chase Cam for camera-relative WASD
     this.clickToMove = false;
     this.moveTarget = null; // { x, y, pulse }
     this.autoAdventure = false;
@@ -437,6 +438,16 @@ export class HeroController {
     if (this.keys['KeyS'] || this.keys['ArrowDown']) iy += 1;
     if (this.keys['KeyA'] || this.keys['ArrowLeft']) ix -= 1;
     if (this.keys['KeyD'] || this.keys['ArrowRight']) ix += 1;
+
+    // Rotate WASD relative to 3D Chase Camera direction when cameraYaw is active
+    if ((ix !== 0 || iy !== 0) && this.cameraYaw !== null && typeof this.cameraYaw === 'number') {
+      const f = -iy; // +1 forward (W)
+      const r = ix;  // +1 right (D)
+      const cy = Math.cos(this.cameraYaw);
+      const sy = Math.sin(this.cameraYaw);
+      ix = r * cy - f * sy;
+      iy = -r * sy - f * cy;
+    }
 
     if (ix !== 0 || iy !== 0) {
       this.moveTarget = null;

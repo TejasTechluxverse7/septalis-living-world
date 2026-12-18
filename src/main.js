@@ -3,6 +3,7 @@
 import { SIM_STEP } from './data.js';
 import { World } from './World.js';
 import { Renderer } from './Renderer.js';
+import { Renderer3D } from './render3d/Renderer3D.js';
 import { KingdomManager } from './Kingdom.js';
 import { QuestSystem } from './QuestSystem.js';
 import { QuestRunner } from './QuestRunner.js';
@@ -22,11 +23,35 @@ import { VoiceDirector } from './audio/VoiceDirector.js';
 import { validateNoSilentStates } from './StateValidator.js';
 import { SUPPORTED_ANIMS } from './art/PaperDoll.js';
 import { GameHUD } from './HUD.js';
+import { PerfMonitor } from './PerfMonitor.js';
 
 const canvas = document.getElementById('world-canvas');
 canvas.tabIndex = 0; // Ensure canvas owns keyboard focus cleanly
 const world = new World();
-const renderer = new Renderer(canvas, world);
+const perf = new PerfMonitor();
+world.perf = perf;
+if (typeof window !== 'undefined') window.__septalisPerf = perf;
+
+const urlParams = new URLSearchParams(window.location.search);
+let savedRendererPref = null;
+try { savedRendererPref = localStorage.getItem('septalis_renderer_mode'); } catch {}
+const paramMode = urlParams.get('renderer');
+const rendererMode = paramMode === '2d' || paramMode === '3d'
+  ? paramMode
+  : savedRendererPref === '2d' || savedRendererPref === '3d'
+  ? savedRendererPref
+  : '3d';
+
+const renderer = rendererMode === '2d' ? new Renderer(canvas, world) : new Renderer3D(canvas, world);
+renderer.perf = perf;
+window.setSeptalisRendererMode = (nextMode) => {
+  const clean = nextMode === '2d' ? '2d' : '3d';
+  try { localStorage.setItem('septalis_renderer_mode', clean); } catch {}
+  try { saveSystem.save('switch'); } catch {}
+  const nextUrl = new URL(window.location.href);
+  nextUrl.searchParams.set('renderer', clean);
+  window.location.href = nextUrl.toString();
+};
 
 // Instantiate RPG, Story, Combat, QuestRunner, Audio, Music, Save & Mode subsystems
 const kingdoms = new KingdomManager(world);
@@ -101,7 +126,9 @@ let lastTime = performance.now();
 let startedIntro = false;
 
 function frame(now) {
-  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  const tFrame0 = performance.now();
+  const wallDtMs = now - lastTime;
+  const dt = Math.max(0, Math.min(wallDtMs / 1000, 0.1));
   lastTime = now;
 
   if (!renderer.bakeReady) {
@@ -114,27 +141,41 @@ function frame(now) {
         : 'Preparing character portraits & sprites...';
     const done = renderer.stepBake();
     ui.setLoadingProgress(renderer.bakeProgress, done ? 'Welcome to Septalis!' : label);
-    if (done && !startedIntro) {
-      startedIntro = true;
-      // Show Title Screen gate over the living sunlit world so clicking Begin Journey unlocks WebAudio & SpeechSynthesis cleanly!
-      ui.showTitleScreen();
+    if (!done) {
+      requestAnimationFrame(frame);
+      return;
     }
-    requestAnimationFrame(frame);
-    return;
+  }
+
+  if (!startedIntro) {
+    startedIntro = true;
+    ui.setLoadingProgress(1, 'Welcome to Septalis!');
+    // Show Title Screen gate over the living sunlit world so clicking Begin Journey unlocks WebAudio & SpeechSynthesis cleanly!
+    ui.showTitleScreen();
   }
 
   if (!world.paused) {
+    const tSim0 = performance.now();
     const timeDil = hero.slowMoTimer > 0 ? 0.38 : 1.0;
     acc += dt * world.speed * timeDil;
+    const maxSteps = world.speed >= 4 ? 4 : 3;
+    const overBudget = perf.avgFrameMs > 24;
     let steps = 0;
-    while (acc >= SIM_STEP && steps < 5) {
-      world.update(SIM_STEP);
+    while (acc >= SIM_STEP && steps < maxSteps) {
+      world.update(SIM_STEP, overBudget);
       acc -= SIM_STEP;
       steps++;
     }
-    if (steps === 5 && acc > SIM_STEP * 2) {
+    if (steps === maxSteps && acc > SIM_STEP * 2) {
       acc = 0;
     }
+    const simTotalMs = performance.now() - tSim0;
+    perf.simMs = steps > 0 ? +(simTotalMs / steps).toFixed(2) : 0;
+    if (renderer.cpuTimings) {
+      renderer.cpuTimings.worldSimMs = +simTotalMs.toFixed(2);
+    }
+  } else {
+    perf.simMs = 0;
   }
 
   cinematic.update(dt);
@@ -143,8 +184,25 @@ function frame(now) {
   audio.updateAmbient(dt, world);
   music.update(dt, world);
 
+  if (renderer.is3D && modeManager.mode === 'GOD' && !cinematic.active && !dialogue.active && !ui._activeModal) {
+    if (hero.keys['KeyQ']) renderer.cameraRigs.orbitByDelta(4.5, 0);
+    if (hero.keys['KeyE']) renderer.cameraRigs.orbitByDelta(-4.5, 0);
+  }
+
   renderer.draw(dt, acc / SIM_STEP);
+  const tUi0 = performance.now();
   ui.update(now);
+  const uiMs = performance.now() - tUi0;
+  perf.sections.uiMinimap = +uiMs.toFixed(2);
+  perf.activeAudioVoices = audio.getActiveVoiceCount ? audio.getActiveVoiceCount() : 0;
+  perf.totalCharacters = world.characters.length;
+  perf.activeMonsters = world.monsters ? world.monsters.monsters.filter((m) => m.hp > 0).length : 0;
+  perf.activeParticles = world.particles ? world.particles.activeCount : 0;
+  perf.qualityLabel = renderer.effectiveQuality || 'high';
+
+  const activeCpuMs = performance.now() - tFrame0;
+  const focused = typeof document === 'undefined' ? true : !document.hidden;
+  perf.recordFrame(now, wallDtMs, activeCpuMs, focused, world.paused);
 
   requestAnimationFrame(frame);
 }
@@ -183,8 +241,10 @@ let downY = 0;
 let lastX = 0;
 let lastY = 0;
 
+let dragButton = -1;
+
 canvas.addEventListener('contextmenu', (e) => {
-  if (modeManager.mode === 'PLAYER') e.preventDefault();
+  if (modeManager.mode === 'PLAYER' || renderer.is3D) e.preventDefault();
 });
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -193,6 +253,9 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.focus({ preventScroll: true });
 
   if (modeManager.mode === 'PLAYER' && !cinematic.active && !dialogue.active && !ui._activeModal) {
+    if (e.button === 2 && renderer.is3D && e.shiftKey) {
+      // Shift+RMB or Middle mouse drag optional orbit while keeping RMB Guard default
+    }
     const rect = canvas.getBoundingClientRect();
     const w = renderer.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
     if (hero.character) {
@@ -211,12 +274,18 @@ canvas.addEventListener('pointerdown', (e) => {
     } else if (e.button === 2) {
       hero.lastInputKey = 'MouseRight';
       hero.startGuard();
+      if (renderer.is3D) {
+        dragButton = 2;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      }
     }
     return;
   }
 
-  if (e.button !== 0) return;
+  if (e.button !== 0 && !(renderer.is3D && e.button === 2)) return;
   dragging = true;
+  dragButton = e.button;
   dragMoved = false;
   downX = e.clientX;
   downY = e.clientY;
@@ -228,7 +297,17 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (modeManager.mode === 'PLAYER' || !dragging) return;
+  if (modeManager.mode === 'PLAYER') {
+    if (renderer.is3D && (dragButton === 2 || (e.buttons & 4))) {
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      renderer.cameraRigs.orbitByDelta(dx, dy);
+    }
+    return;
+  }
+  if (!dragging) return;
   const dx = e.clientX - lastX;
   const dy = e.clientY - lastY;
   lastX = e.clientX;
@@ -236,27 +315,35 @@ canvas.addEventListener('pointermove', (e) => {
 
   if (!dragMoved && Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
     dragMoved = true;
-    if (renderer.followId !== null) {
+    if (dragButton === 0 && renderer.followId !== null) {
       renderer.stopFollow();
       ui.update(performance.now(), true);
     }
   }
 
   if (dragMoved) {
-    renderer.panBy(dx, dy);
-    renderer.cam.vx = -dx * 0.65;
-    renderer.cam.vy = -dy * 0.65;
+    if (renderer.is3D) {
+      if (dragButton === 2) renderer.cameraRigs.orbitByDelta(dx, dy);
+      else renderer.cameraRigs.panByScreenDelta(dx, dy);
+    } else {
+      renderer.panBy(dx, dy);
+      renderer.cam.vx = -dx * 0.65;
+      renderer.cam.vy = -dy * 0.65;
+    }
   }
 });
 
 canvas.addEventListener('pointerup', (e) => {
   if (modeManager.mode === 'PLAYER') {
     if (e.button === 2) hero.stopGuard();
+    dragButton = -1;
     return;
   }
   if (!dragging) return;
   dragging = false;
-  if (!dragMoved) {
+  const btn = dragButton;
+  dragButton = -1;
+  if (!dragMoved && btn === 0) {
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -303,6 +390,11 @@ window.addEventListener('keydown', (e) => {
   const tag = e.target?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
+  if (e.code === 'F2') {
+    e.preventDefault();
+    ui.togglePerfOverlay();
+    return;
+  }
   if (e.code === 'F3') {
     e.preventDefault();
     ui.toggleDebugOverlay();
@@ -317,7 +409,7 @@ window.addEventListener('keydown', (e) => {
   const gameCodes = new Set([
     'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
     'Space', 'Tab', 'KeyF', 'KeyE', 'KeyZ', 'KeyQ', 'KeyI', 'KeyC', 'KeyP', 'KeyM', 'KeyR', 'KeyT',
-    'Digit1', 'Digit2', 'Digit3', 'Digit4'
+    'Digit1', 'Digit2', 'Digit3', 'Digit4', 'F2', 'F3', 'F4'
   ]);
   if (gameCodes.has(e.code)) e.preventDefault();
 

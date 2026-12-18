@@ -87,18 +87,24 @@ export class Island {
     return dist <= maxR;
   }
 
-  clampPoint(wx, wy, margin = 24) {
+  clampPoint(wx, wy, margin = 24, out = null) {
     const dx = wx - this.x;
     const dy = wy - this.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 1) return { x: wx, y: wy };
+    if (dist < 1) {
+      if (out) { out.x = wx; out.y = wy; return out; }
+      return { x: wx, y: wy };
+    }
     const theta = Math.atan2(dy, dx);
     const maxR = Math.max(40, this.getRadiusAt(theta) - margin);
-    if (dist <= maxR) return { x: wx, y: wy };
-    return {
-      x: this.x + Math.cos(theta) * maxR,
-      y: this.y + Math.sin(theta) * maxR
-  };
+    const rx = dist <= maxR ? wx : this.x + Math.cos(theta) * maxR;
+    const ry = dist <= maxR ? wy : this.y + Math.sin(theta) * maxR;
+    if (out) {
+      out.x = rx;
+      out.y = ry;
+      return out;
+    }
+    return { x: rx, y: ry };
   }
 
   randomLandPoint(rng, minFrac = 0.12, maxFrac = 0.78) {
@@ -547,13 +553,14 @@ export class Island {
     return this.randomLandPoint(rng, 0.15, 0.72);
   }
 
-  // Bake static painterly anime island art onto offscreen canvas once on startup
+  // Bake static painterly anime island art onto offscreen canvas (< 20 MB total across 9 islands + 256px mipmaps)
   bake(createCanvasFn, options = {}) {
     const quality = options.quality || 'high';
     const worldSize = Math.ceil(this.radius * 2.8);
     const half = worldSize * 0.5;
-    const targetMult = quality === 'low' ? 1.0 : quality === 'medium' ? 1.5 : 2.0;
-    const bakeScale = Math.min(targetMult, 2048 / worldSize);
+    const maxPx = quality === 'low' ? 368 : quality === 'medium' ? 416 : 464;
+    const targetMult = quality === 'low' ? 0.5 : quality === 'medium' ? 0.65 : 0.85;
+    const bakeScale = Math.min(targetMult, maxPx / worldSize);
     const pxSize = Math.round(worldSize * bakeScale);
 
     const canvas = createCanvasFn(pxSize, pxSize);
@@ -849,8 +856,8 @@ export class Island {
       this._drawConcordiaWalls(ctx, pal);
   }
 
-    // 8. Faint paper/canvas grain (tileable 256px soft-light at 8% alpha)
-    if (quality !== 'low') {
+    // 8. Faint paper/canvas grain (tileable 256px soft-light at 8% alpha on High only)
+    if (quality === 'high') {
       const texCanvas = getPaperGrainCanvas(createCanvasFn);
       const pat = ctx.createPattern(texCanvas, 'repeat');
       if (pat) {
@@ -869,7 +876,15 @@ export class Island {
     this.canvas = canvas;
     this.canvasSize = worldSize;
     this.canvasHalf = half;
-    this.memoryBytes = pxSize * pxSize * 4;
+
+    // Pre-scaled 192px mipmap copy for fast far/overview blits
+    const mipSize = 192;
+    const mip = createCanvasFn(mipSize, mipSize);
+    const mctx = mip.getContext('2d');
+    mctx.drawImage(canvas, 0, 0, mipSize, mipSize);
+    this.mipCanvas = mip;
+
+    this.memoryBytes = (pxSize * pxSize + mipSize * mipSize) * 4;
     return canvas;
   }
 

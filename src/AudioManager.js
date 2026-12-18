@@ -1,8 +1,8 @@
 // Procedural WebAudio Synthesizer & Spatial Audio Engine (Zero Required Audio Files, Optional /assets/audio Override)
 
 const STORAGE_KEY = 'septalis_audio_settings_v1';
-const MAX_VOICES = 24;
-const MAX_SPATIAL_DIST = 900;
+const MAX_VOICES = 16;
+const MAX_SPATIAL_DIST = 780;
 
 export const KNOWN_SFX = new Set([
   // Footsteps
@@ -255,6 +255,24 @@ export class AudioManager {
     return null;
   }
 
+  getActiveVoiceCount() {
+    if (!this.ctx || !this.unlocked || this.muted) return 0;
+    const now = this.ctx.currentTime;
+    let sfxCount = 0;
+    for (let i = 0; i < this._activeVoices.length; i++) {
+      if (this._activeVoices[i].endTime > now) sfxCount++;
+    }
+    let ambCount = 0;
+    if (this._ambientVoices) {
+      if (this._ambientState.wind > 0.01) ambCount++;
+      if (this._ambientState.waves > 0.01) ambCount++;
+      if (this._ambientState.waterfall > 0.01) ambCount++;
+      if (this._ambientState.fire > 0.01) ambCount++;
+      if (this._ambientState.lava > 0.01) ambCount++;
+    }
+    return sfxCount + ambCount;
+  }
+
   _trackVoice(endTime, gainNode, score) {
     const now = this.ctx.currentTime;
     for (let i = this._activeVoices.length - 1; i >= 0; i--) {
@@ -310,9 +328,13 @@ export class AudioManager {
     return true;
   }
 
-  // Spatialized world SFX (skips > 900 units from listener, pans left/right)
+  // Spatialized world SFX (skips > MAX_SPATIAL_DIST, off-screen & Tier 2/3 agents, pans left/right)
   playSpatial(name, wx, wy, world, opts = {}) {
     if (!this.ctx || this.ctx.state !== 'running' || this.muted) return false;
+    if (opts.entity && opts.entity.simTier >= 2) return false;
+    const vb = world?.viewBounds;
+    if (vb && (wx < vb.l - 120 || wx > vb.r + 120 || wy < vb.t - 120 || wy > vb.b + 120)) return false;
+
     const listener = world?.hero?.character?.isPlayerControlled
       ? world.hero.character
       : world?.cameraFocus || { x: 3000, y: 2000 };
@@ -330,7 +352,7 @@ export class AudioManager {
     return this.play(name, { ...opts, gain: atten, pan });
   }
 
-  // Frame-level continuous Ambient Mixer (coast/day/night/island biomes/boat)
+  // Frame-level continuous Ambient Mixer (strictly <= 3 active loops: wind + waves + dominant biome loop)
   updateAmbient(dt, world) {
     if (!this.ctx || this.ctx.state !== 'running' || !this._ambientVoices || this.muted) return;
     const t = this.ctx.currentTime;
@@ -352,6 +374,10 @@ export class AudioManager {
     s.waterfall = isl?.id === 'sylvanis' ? 0.12 : 0;
     s.fire = (isl?.id === 'gromgar' || isl?.id === 'stonehammer') ? 0.10 : 0;
     s.lava = isl?.id === 'abyssal' ? 0.16 : 0;
+
+    // Enforce max 3 concurrent ambient loops cleanly (keep wind + waves + 1 strongest island biome loop)
+    if (s.lava > 0) { s.fire = 0; s.waterfall = 0; }
+    else if (s.waterfall > 0) { s.fire = 0; }
 
     this._ambientVoices.wind.gain.gain.setTargetAtTime(s.wind, t, 0.35);
     this._ambientVoices.waves.gain.gain.setTargetAtTime(s.waves, t, 0.35);

@@ -98,12 +98,14 @@ export class GuildManager {
     if (this._partyAccum < 1.5) return;
     this._partyAccum = 0;
 
-    // Clean up dissolved or finished parties
+    // Clean up dissolved or finished parties (in-place without .filter array churn)
     for (const [pid, party] of this.parties) {
-      party.memberIds = party.memberIds.filter((id) => {
-        const m = world.charactersById.get(id);
-        return m && m.adv && m.adv.partyId === pid && !m.isPlayerControlled;
-      });
+      for (let k = party.memberIds.length - 1; k >= 0; k--) {
+        const m = world.charactersById.get(party.memberIds[k]);
+        if (!m || !m.adv || m.adv.partyId !== pid || m.isPlayerControlled) {
+          party.memberIds.splice(k, 1);
+        }
+      }
       if (party.memberIds.length === 0) {
         this.parties.delete(pid);
         continue;
@@ -269,10 +271,14 @@ export class GuildManager {
     leader.adv.partyId = pid;
     leader.adv.activeQuestId = quest.id;
 
-    // Recruit 1-3 free nearby adventurers with complementary classes
+    // Recruit 1-3 free nearby adventurers with complementary classes (indexed scan, zero .filter/.sort)
+    if (!this._partyCandBuf) this._partyCandBuf = [];
+    const candidates = this._partyCandBuf;
+    candidates.length = 0;
     const usedClasses = new Set([leader.adv.classKey]);
-    const candidates = world.characters.filter(
-      (o) =>
+    for (let i = 0; i < world.characters.length; i++) {
+      const o = world.characters[i];
+      if (
         o.id !== leader.id &&
         o.adv &&
         !o.adv.activeQuestId &&
@@ -280,10 +286,11 @@ export class GuildManager {
         !o.isPlayerControlled &&
         o.currentIslandId === leader.currentIslandId &&
         o.state !== 'Sailing'
-    );
-
-    // Prefer missing Healer/Mage/Warrior first
-    candidates.sort((a, b) => (usedClasses.has(a.adv.classKey) ? 1 : 0) - (usedClasses.has(b.adv.classKey) ? 1 : 0));
+      ) {
+        if (!usedClasses.has(o.adv.classKey)) candidates.unshift(o);
+        else candidates.push(o);
+      }
+    }
 
     for (let i = 0; i < candidates.length && memberIds.length < 3; i++) {
       const m = candidates[i];
@@ -322,7 +329,17 @@ export class GuildManager {
       }
       const d = Math.hypot(c.x - guild.x, c.y - guild.y);
       if (d < 46) {
-        const members = party ? party.memberIds.map((id) => world.charactersById.get(id)).filter(Boolean) : [c];
+        if (!this._memberBuf) this._memberBuf = [];
+        const members = this._memberBuf;
+        members.length = 0;
+        if (party) {
+          for (let k = 0; k < party.memberIds.length; k++) {
+            const mem = world.charactersById.get(party.memberIds[k]);
+            if (mem) members.push(mem);
+          }
+        } else {
+          members.push(c);
+        }
         world.quests.completeQuest(q, members, false);
         c.goal = 'ReturnAndReport';
         c.goalLabel = 'Reported Quest Success!';

@@ -24,6 +24,18 @@ function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }
 
+const SHADOW_ALPHA_LUT = Array.from({ length: 16 }, (_, i) => +(0.14 + (i / 15) * 0.24).toFixed(2));
+const HAZE_STYLES = Array.from({ length: 10 }, (_, i) => `rgba(88, 158, 214, ${(0.04 + (i / 9) * 0.22).toFixed(2)})`);
+const LAVA_STYLES = Array.from({ length: 8 }, (_, i) => `rgba(251, 146, 60, ${(0.12 + (i / 7) * 0.26).toFixed(2)})`);
+const OCEAN_COLORS_32 = Array.from({ length: 32 }, (_, i) => {
+  const t = i / 31;
+  const r = Math.round(14 + (29 - 14) * t);
+  const g = Math.round(28 + (108 - 28) * t);
+  const b = Math.round(66 + (153 - 66) * t);
+  return `rgb(${r},${g},${b})`;
+});
+const SORT_BUCKET_COUNT = 64;
+
 export class Renderer {
   constructor(canvas, world, options = {}) {
     this.canvas = canvas;
@@ -46,14 +58,21 @@ export class Renderer {
     this.followId = null;
     this.animTime = 0;
 
-    // Performance & Quality Auto-Scaler
-    this.qualityMode = 'auto'; // 'auto' | 'low' | 'high'
+    // Performance & Quality Auto-Scaler (Ladder Level 4 -> 3 -> 2 -> 1)
+    this.qualityMode = 'auto'; // 'auto' | 'low' | 'medium' | 'high'
     this.effectiveQuality = 'high'; // 'high' | 'medium' | 'low'
+    this.qualityLevel = 4;
+    this.renderScale = 1.0;
     this.fps = 60;
     this._frameSamples = new Float32Array(60);
     this._frameCursor = 0;
     this._frameSum = 0;
     this._framesMeasured = 0;
+    this._overBudgetSec = 0;
+    this._underBudgetSec = 0;
+    this._scaleOverSec = 0;
+    this._scaleUnderSec = 0;
+    this._unfocusedAccum = 0;
     this._lastQualityCheck = 0;
 
     this.width = 1280;
@@ -74,11 +93,28 @@ export class Renderer {
     this.ambientLife = []; // 54 pooled seagulls, butterflies, petals, dandelion seeds
 
     this.oceanShadeGrad = null;
+    this._oceanCache = null;
+    this._oceanCacheCtx = null;
+    this._oceanCacheW = 0;
+    this._oceanCacheH = 0;
+    this._oceanCacheBucket = -1;
     this.sunReflSprite = null;
     this.sunCoronaSprite = null;
     this.vignetteCanvas = null;
 
-    this._visibleEntities = [];
+    // Zero-allocation sort & spatial scratch buffers
+    this._sortBuckets = Array.from({ length: SORT_BUCKET_COUNT }, () => []);
+    this._visPool = Array.from({ length: 460 }, () => ({ kind: 0, y: 0, ref: null }));
+    this._visPoolCount = 0;
+    this._charQueryBuf = [];
+    this._topClosePool = Array.from({ length: 10 }, () => ({ id: -1, d2: Infinity }));
+    this._topCloseIds = new Set();
+    this._topNamePool = Array.from({ length: 15 }, () => ({ id: -1, d2: Infinity }));
+    this._topNameIds = new Set();
+    this._closeShadowQueue = [];
+    this._labelCache = new Map();
+    this._dmgCache = new Map();
+    this._islandLabelCache = new Map();
 
     // Progressive bake queue: 9 islands + 1 world/ocean/cloud step + 1 initial sprite batch
     this._bakeStepIdx = 0;
@@ -255,9 +291,9 @@ export class Renderer {
     this.boatSprites.passenger = this._bakeBoat('#6b472b', '#eaf7ff', '#3c8ac7', false);
     this.boatSprites.abyssal = this._bakeBoat('#302028', '#8c2734', '#f2573c', true);
 
-    // 4. 12 Pre-baked Volumetric Cumulus Clouds (Day / Dusk / Night, 5-7 blobs, 2 parallax layers)
+    // 4. 8 Pre-baked Volumetric Cumulus Clouds (0.7x resolution, scaled at draw time to save ~3.9 MB)
     this.cloudVariants = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 8; i++) {
       const dayC = bakeVolumetricCloud(createOffscreen, i, 'day');
       const duskC = bakeVolumetricCloud(createOffscreen, i, 'dusk');
       const nightC = bakeVolumetricCloud(createOffscreen, i, 'night');
@@ -267,10 +303,10 @@ export class Renderer {
         day: dayC,
         dusk: duskC,
         night: nightC,
-        x: (i * 530) % WORLD_W,
-        y: 200 + ((i * 370) % (WORLD_H - 420)),
+        x: (i * 740) % WORLD_W,
+        y: 220 + ((i * 430) % (WORLD_H - 440)),
         speed: layer === 0 ? 7 + (i % 3) * 2 : 14 + (i % 3) * 3,
-        scale: (layer === 0 ? 1.15 : 0.88) + (i % 3) * 0.16,
+        scale: ((layer === 0 ? 1.15 : 0.88) + (i % 3) * 0.16) / 0.7,
         layer
       });
     }
@@ -356,48 +392,62 @@ export class Renderer {
     this.width = Math.max(320, rect.width | 0);
     this.height = Math.max(240, rect.height | 0);
 
-    const maxDpr = this.effectiveQuality === 'low' ? 1.0 : this.effectiveQuality === 'medium' ? 1.2 : 1.5;
-    this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const maxDpr = this.qualityLevel <= 1 ? 1.0 : 1.25;
+    this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr) * this.renderScale;
 
-    this.canvas.width = Math.round(this.width * this.dpr);
-    this.canvas.height = Math.round(this.height * this.dpr);
+    this.canvas.width = Math.max(320, Math.round(this.width * this.dpr));
+    this.canvas.height = Math.max(240, Math.round(this.height * this.dpr));
 
     this.oceanShadeGrad = this.ctx.createLinearGradient(0, 0, 0, this.height);
     this.oceanShadeGrad.addColorStop(0, 'rgba(30, 88, 130, 0)');
     this.oceanShadeGrad.addColorStop(1, 'rgba(6, 16, 40, 0.38)');
+    this._oceanCacheBucket = -1;
 
-    const vc = createOffscreen(this.width, this.height);
+    const vc = createOffscreen(Math.max(128, (this.width * 0.5) | 0), Math.max(128, (this.height * 0.5) | 0));
     const vctx = vc.getContext('2d');
     const vg = vctx.createRadialGradient(
-      this.width * 0.5,
-      this.height * 0.5,
-      Math.min(this.width, this.height) * 0.34,
-      this.width * 0.5,
-      this.height * 0.5,
-      Math.max(this.width, this.height) * 0.72
+      vc.width * 0.5,
+      vc.height * 0.5,
+      Math.min(vc.width, vc.height) * 0.34,
+      vc.width * 0.5,
+      vc.height * 0.5,
+      Math.max(vc.width, vc.height) * 0.72
     );
     vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
     vg.addColorStop(1, 'rgba(10, 12, 32, 0.45)');
     vctx.fillStyle = vg;
-    vctx.fillRect(0, 0, this.width, this.height);
+    vctx.fillRect(0, 0, vc.width, vc.height);
     this.vignetteCanvas = vc;
   }
 
   setQualityMode(mode) {
-    this.qualityMode = mode;
-    const prevQ = this.effectiveQuality;
-    if (mode === 'low') this.effectiveQuality = 'low';
-    else if (mode === 'high') this.effectiveQuality = 'high';
-    if (prevQ !== this.effectiveQuality && this.bakeReady) {
-      // Re-bake islands cleanly at the newly selected resolution/painterly setting
-      for (let i = 0; i < this.world.islands.length; i++) {
-        this.world.islands[i].bake(createOffscreen, { quality: this.effectiveQuality });
-      }
+    this.qualityMode = mode || 'auto';
+    if (mode === 'low') {
+      this.qualityLevel = 1;
+      this.effectiveQuality = 'low';
+      this.renderScale = 0.75;
+    } else if (mode === 'medium') {
+      this.qualityLevel = 2;
+      this.effectiveQuality = 'medium';
+      this.renderScale = 0.85;
+    } else {
+      this.qualityLevel = 4;
+      this.effectiveQuality = 'high';
+      this.renderScale = 1.0;
     }
     this.resize();
   }
 
-  _updateQualityScaler(frameMs) {
+  setQualityLevel(level) {
+    const lv = Math.max(1, Math.min(4, level | 0));
+    this.qualityLevel = lv;
+    this.effectiveQuality = lv >= 3 ? 'high' : lv === 2 ? 'medium' : 'low';
+    this.renderScale = lv === 1 ? 0.75 : lv === 2 ? 0.85 : 1.0;
+    if (this.perf) this.perf.qualityLevel = lv;
+    this.resize();
+  }
+
+  _updateQualityScaler(frameMs, dtSec = 0.016) {
     this._frameSum -= this._frameSamples[this._frameCursor];
     this._frameSamples[this._frameCursor] = frameMs;
     this._frameSum += frameMs;
@@ -407,19 +457,47 @@ export class Renderer {
     const avgMs = this._frameSum / this._framesMeasured;
     this.fps = Math.min(120, Math.round(1000 / Math.max(1, avgMs)));
 
-    if (this.qualityMode !== 'auto' || this._framesMeasured < 60) return;
-    if (this.animTime - this._lastQualityCheck < 2.5) return;
-    this._lastQualityCheck = this.animTime;
+    if (this.qualityMode !== 'auto' || this._framesMeasured < 30) return;
 
-    let nextQ = this.effectiveQuality;
     if (avgMs > 20) {
-      nextQ = this.effectiveQuality === 'high' ? 'medium' : 'low';
+      this._scaleOverSec += dtSec;
+      this._scaleUnderSec = 0;
+      this._overBudgetSec += dtSec;
+      this._underBudgetSec = 0;
+      if (this._scaleOverSec > 2.0 && this.renderScale > 0.76) {
+        this._scaleOverSec = 0;
+        this.renderScale = Math.max(0.75, +(this.renderScale - 0.1).toFixed(2));
+        this.resize();
+      }
+      if (this._overBudgetSec > 3.0) {
+        this._overBudgetSec = 0;
+        if (this.qualityLevel > 1) {
+          this.setQualityLevel(this.qualityLevel - 1);
+          this.world.questRunner?.showToast(`Quality Auto-Scaled to Level ${this.qualityLevel}`, '#38bdf8');
+        }
+      }
     } else if (avgMs < 12) {
-      nextQ = this.effectiveQuality === 'low' ? 'medium' : 'high';
-    }
-    if (nextQ !== this.effectiveQuality) {
-      this.effectiveQuality = nextQ;
-      this.resize();
+      this._scaleUnderSec += dtSec;
+      this._scaleOverSec = 0;
+      this._underBudgetSec += dtSec;
+      this._overBudgetSec = 0;
+      if (this._scaleUnderSec > 8.0 && this.renderScale < 1.0) {
+        this._scaleUnderSec = 0;
+        this.renderScale = Math.min(1.0, +(this.renderScale + 0.1).toFixed(2));
+        this.resize();
+      }
+      if (this._underBudgetSec > 15.0) {
+        this._underBudgetSec = 0;
+        if (this.qualityLevel < 4) {
+          this.setQualityLevel(this.qualityLevel + 1);
+          this.world.questRunner?.showToast(`Quality Restored to Level ${this.qualityLevel}`, '#34d399');
+        }
+      }
+    } else {
+      this._overBudgetSec = Math.max(0, this._overBudgetSec - dtSec * 0.5);
+      this._scaleOverSec = Math.max(0, this._scaleOverSec - dtSec * 0.5);
+      this._underBudgetSec = 0;
+      this._scaleUnderSec = 0;
     }
   }
 
@@ -577,6 +655,14 @@ export class Renderer {
 
   draw(frameDtSec, alpha) {
     if (!this.bakeReady) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (typeof document !== 'undefined' && document.hasFocus && !document.hasFocus()) {
+      this._unfocusedAccum += frameDtSec;
+      if (this._unfocusedAccum < 1 / 30) return;
+      frameDtSec = this._unfocusedAccum;
+      this._unfocusedAccum = 0;
+    }
+
     const t0 = performance.now();
     this.animTime += frameDtSec;
     if (this.animTime - this._lastPruneAt >= 5) {
@@ -593,69 +679,83 @@ export class Renderer {
     const daylight = sun.daylight;
     const night = sun.nightStrength;
     const sunHoriz = -Math.cos(sun.angle);
-    const sunScreenX = W * 0.5 + sunHoriz * (W * 0.38);
-    const sunScreenY = 78 - Math.sin(sun.angle) * 52;
+    const sunScreenX = (W * 0.5 + sunHoriz * (W * 0.38)) | 0;
+    const sunScreenY = (78 - Math.sin(sun.angle) * 52) | 0;
+    const lv = this.qualityLevel;
+    const farZoomCut = lv <= 1 ? 0.9 : 0.6;
 
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // 1. Anime Layered Ocean Base (soft saturated cobalt-teal)
-    const oceanBase = this._lerpHex('#0e1c42', '#1d6c99', daylight);
-    ctx.fillStyle = oceanBase;
-    ctx.fillRect(0, 0, W, H);
-    if (this.oceanShadeGrad) {
-      ctx.fillStyle = this.oceanShadeGrad;
-      ctx.fillRect(0, 0, W, H);
-    }
+    const perf = this.world.perf;
+    let drawCalls = 0;
+    const tOcean0 = t0;
 
-    // 4-point twinkling stars at night
-    if (night > 0.22) {
+    // 1. Static Cached Ocean Base + Shade Gradient Canvas (re-baked only on resize / daylight bucket change)
+    const oceanBucket = Math.min(31, Math.max(0, (daylight * 31) | 0));
+    if (!this._oceanCache || this._oceanCacheW !== W || this._oceanCacheH !== H || this._oceanCacheBucket !== oceanBucket) {
+      if (!this._oceanCache || this._oceanCacheW !== W || this._oceanCacheH !== H) {
+        this._oceanCache = createOffscreen(W, H);
+        this._oceanCacheCtx = this._oceanCache.getContext('2d', { alpha: false });
+        this._oceanCacheW = W;
+        this._oceanCacheH = H;
+      }
+      const octx = this._oceanCacheCtx;
+      octx.fillStyle = OCEAN_COLORS_32[oceanBucket];
+      octx.fillRect(0, 0, W, H);
+      if (this.oceanShadeGrad) {
+        octx.fillStyle = this.oceanShadeGrad;
+        octx.fillRect(0, 0, W, H);
+      }
+      this._oceanCacheBucket = oceanBucket;
+    }
+    ctx.drawImage(this._oceanCache, 0, 0);
+    drawCalls++;
+
+    // 4-point stars at night (simple crisp diamonds on Level >= 2)
+    if (night > 0.22 && lv >= 2) {
       ctx.fillStyle = '#fefce8';
-      for (let i = 0; i < this.stars.length; i++) {
+      const starCap = lv <= 2 ? 45 : this.stars.length;
+      for (let i = 0; i < starCap; i++) {
         const s = this.stars[i];
         const tw = 0.25 + 0.75 * Math.sin(this.animTime * 2.3 + s.phase);
         ctx.globalAlpha = night * 0.45 * tw;
         const sx = (s.nx * W) | 0;
         const sy = (s.ny * H) | 0;
-        const sr = s.size;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy - sr);
-        ctx.lineTo(sx + sr * 0.35, sy - sr * 0.35);
-        ctx.lineTo(sx + sr, sy);
-        ctx.lineTo(sx + sr * 0.35, sy + sr * 0.35);
-        ctx.lineTo(sx, sy + sr);
-        ctx.lineTo(sx - sr * 0.35, sy + sr * 0.35);
-        ctx.lineTo(sx - sr, sy);
-        ctx.lineTo(sx - sr * 0.35, sy - sr * 0.35);
-        ctx.closePath();
-        ctx.fill();
+        const sr = s.size | 0;
+        ctx.fillRect(sx - sr, sy, sr * 2 + 1, 1);
+        ctx.fillRect(sx, sy - sr, 1, sr * 2 + 1);
       }
       ctx.globalAlpha = 1;
+      drawCalls++;
     }
 
-    // 60-100 twinkling ocean highlight sparkles
-    const glintCount = this.effectiveQuality === 'low' ? 35 : 80;
-    ctx.fillStyle = daylight > 0.35 ? '#f0fdfa' : '#bae6fd';
-    for (let i = 0; i < glintCount; i++) {
-      const g = this.waterGlints[i];
-      const pulse = Math.sin(this.animTime * g.speed + g.phase);
-      if (pulse <= 0.2) continue;
-      ctx.globalAlpha = (pulse - 0.2) * (0.25 + daylight * 0.42);
-      const gx = (g.nx * W) | 0;
-      const gy = (g.ny * H) | 0;
-      ctx.fillRect(gx - 2, gy, 4, 1.2);
-      ctx.fillRect(gx, gy - 2, 1.2, 4);
+    // Ocean highlight sparkles (skipped on L1 Low)
+    if (lv >= 2) {
+      const glintCount = lv === 2 ? 40 : 80;
+      ctx.fillStyle = daylight > 0.35 ? '#f0fdfa' : '#bae6fd';
+      for (let i = 0; i < glintCount; i++) {
+        const g = this.waterGlints[i];
+        const pulse = Math.sin(this.animTime * g.speed + g.phase);
+        if (pulse <= 0.2) continue;
+        ctx.globalAlpha = (pulse - 0.2) * (0.25 + daylight * 0.42);
+        const gx = (g.nx * W) | 0;
+        const gy = (g.ny * H) | 0;
+        ctx.fillRect(gx - 2, gy, 4, 1);
+        ctx.fillRect(gx, gy - 2, 1, 4);
+      }
+      ctx.globalAlpha = 1;
+      drawCalls++;
     }
-    ctx.globalAlpha = 1;
 
     // Sun water reflection column
     if (sun.height > -0.15 && this.sunReflSprite) {
       const reflAlpha = clamp((sun.height + 0.15) * 0.30, 0, 0.28);
-      const reflW = 72 + (1 - clamp(sun.height, 0, 1)) * 90;
-      ctx.save();
+      const reflW = (72 + (1 - clamp(sun.height, 0, 1)) * 90) | 0;
       ctx.globalAlpha = reflAlpha;
       ctx.drawImage(this.sunReflSprite, sunScreenX - reflW, 90, reflW * 2, H - 90);
-      ctx.restore();
+      ctx.globalAlpha = 1;
+      drawCalls++;
     }
 
     // World Camera Viewport bounds for culling
@@ -666,19 +766,24 @@ export class Renderer {
     const viewT = this.cam.y - halfH - 180;
     const viewB = this.cam.y + halfH + 180;
 
-    // Enter World Camera Transform (apply subtle combat screen shake if active)
     this.world.cameraFocus.x = this.cam.x;
     this.world.cameraFocus.y = this.cam.y;
+    this.world.selectedId = this.selectedId;
+    this.world.followId = this.followId;
+    this.world.viewBounds.l = viewL;
+    this.world.viewBounds.r = viewR;
+    this.world.viewBounds.t = viewT;
+    this.world.viewBounds.b = viewB;
     const shake = this.world.combat ? this.world.combat.screenShake : 0;
     const sxOff = shake > 0.1 ? (Math.random() - 0.5) * shake * 2 : 0;
     const syOff = shake > 0.1 ? (Math.random() - 0.5) * shake * 2 : 0;
 
     ctx.save();
-    ctx.translate(W * 0.5 + sxOff, H * 0.5 + syOff);
+    ctx.translate((W * 0.5 + sxOff) | 0, (H * 0.5 + syOff) | 0);
     ctx.scale(zoom, zoom);
     ctx.translate(-this.cam.x, -this.cam.y);
 
-    // 2. Scrolled anime wave comma pattern (2 layers)
+    // 2. Scrolled anime wave comma pattern (L4/L3: 2 layers; L2/L1: 1 layer)
     if (this.wavePattern) {
       const wOff1X = (this.animTime * 15) % 256;
       const wOff1Y = (this.animTime * 8) % 256;
@@ -686,26 +791,33 @@ export class Renderer {
       ctx.globalAlpha = 0.28 + daylight * 0.32;
       ctx.fillStyle = this.wavePattern;
       ctx.translate(wOff1X, wOff1Y);
-      ctx.fillRect(viewL - wOff1X, viewT - wOff1Y, viewR - viewL, viewB - viewT);
+      ctx.fillRect((viewL - wOff1X) | 0, (viewT - wOff1Y) | 0, (viewR - viewL) | 0, (viewB - viewT) | 0);
       ctx.restore();
+      drawCalls++;
 
-      if (this.effectiveQuality !== 'low') {
+      if (lv >= 3) {
         const wOff2X = (-this.animTime * 11 + 90) % 256;
         const wOff2Y = (this.animTime * 12 + 40) % 256;
         ctx.save();
         ctx.globalAlpha = 0.16 + daylight * 0.18;
         ctx.fillStyle = this.wavePattern;
         ctx.translate(wOff2X, wOff2Y);
-        ctx.fillRect(viewL - wOff2X, viewT - wOff2Y, viewR - viewL, viewB - viewT);
+        ctx.fillRect((viewL - wOff2X) | 0, (viewT - wOff2Y) | 0, (viewR - viewL) | 0, (viewB - viewT) | 0);
         ctx.restore();
+        drawCalls++;
       }
     }
 
     // 3. Sea Routes
     this._drawSeaRoutes(ctx);
+    drawCalls++;
+    const tOcean1 = performance.now();
 
-    // 4. Baked Painterly Islands + Pulsing Coastal Foam + Animated Props
+    // 4. Baked Painterly Islands (256px mip when zoomed out < 0.6) + Animated Props
+    const tIslands0 = tOcean1;
+    let bldMs = 0;
     const shadowVec = sun.getShadowVector();
+    const useMip = zoom < 0.6;
     for (let i = 0; i < this.world.islands.length; i++) {
       const isl = this.world.islands[i];
       const pad = isl.canvasHalf + 45;
@@ -713,59 +825,142 @@ export class Renderer {
         continue;
       }
 
-      // Pulsing anime coastal foam outline
-      if (this.effectiveQuality !== 'low') {
+      if (lv >= 3) {
         this._drawPulsingFoam(ctx, isl);
+        drawCalls++;
       }
 
-      if (isl.canvas) {
+      const islImg = useMip && isl.mipCanvas ? isl.mipCanvas : isl.canvas;
+      if (islImg) {
         ctx.drawImage(
-          isl.canvas,
+          islImg,
           (isl.x - isl.canvasHalf) | 0,
           (isl.y - isl.canvasHalf) | 0,
           isl.canvasSize,
           isl.canvasSize
         );
+        drawCalls++;
       }
+      const tb0 = performance.now();
       this._drawIslandAnimatedProps(ctx, isl, night);
       this._drawKingdomAndGuildDecor(ctx, isl);
+      bldMs += performance.now() - tb0;
+      drawCalls += 2;
 
-      // Atmospheric perspective: distant islands subtly shift hazy blue-green
       const camDist = Math.hypot(isl.x - this.cam.x, isl.y - this.cam.y);
-      if (this.effectiveQuality !== 'low' && (zoom < 0.62 || camDist > 1650)) {
+      if (lv >= 2 && (zoom < 0.62 || camDist > 1650)) {
         const hazeA = clamp((camDist - 1200) / 2400 + (zoom < 0.55 ? 0.14 : 0), 0.04, 0.26);
-        ctx.save();
-        ctx.fillStyle = `rgba(88, 158, 214, ${hazeA.toFixed(2)})`;
+        const hIdx = Math.min(9, Math.max(0, ((hazeA - 0.04) / 0.22 * 9) | 0));
+        ctx.fillStyle = HAZE_STYLES[hIdx];
         ctx.beginPath();
         ctx.arc(isl.x, isl.y, isl.radius * 1.05, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        drawCalls++;
       }
     }
 
+    const tIslands1 = performance.now();
+
     // Monster Camps & Summoning Circle (culled)
+    const tb1 = tIslands1;
     this._drawCampsAndSummon(ctx, viewL, viewR, viewT, viewB);
-
-    // Quest Runner Waypoints, Interactable Resource/Work Nodes & Click-to-Move Marker
     this._drawQuestAndNodes(ctx, viewL, viewR, viewT, viewB);
+    bldMs += performance.now() - tb1;
 
-    // 5. Gather, cull, and Y-sort Boats + Characters + Monsters
-    const vis = this._visibleEntities;
-    vis.length = 0;
+    // 5. Spatial Grid Cull + Preallocated Bucket Sort by Y (Zero Array.sort Closures, Zero Object Literals!)
+    const tEnt0 = performance.now();
+    for (let b = 0; b < SORT_BUCKET_COUNT; b++) {
+      this._sortBuckets[b].length = 0;
+    }
+    this._visPoolCount = 0;
+    this._topCloseIds.clear();
+    this._topNameIds.clear();
+    this._closeShadowQueue.length = 0;
+
+    const topClose = this._topClosePool;
+    const topName = this._topNamePool;
+    for (let i = 0; i < 10; i++) { topClose[i].id = -1; topClose[i].d2 = Infinity; }
+    for (let i = 0; i < 15; i++) { topName[i].id = -1; topName[i].d2 = Infinity; }
+
+    const spanY = Math.max(1, viewB - viewT);
+    const pushBucket = (kind, y, ref) => {
+      let slot = this._visPool[this._visPoolCount];
+      if (!slot) {
+        slot = { kind: 0, y: 0, ref: null };
+        this._visPool.push(slot);
+      }
+      this._visPoolCount++;
+      slot.kind = kind;
+      slot.y = y;
+      slot.ref = ref;
+      let bIdx = (((y - viewT) / spanY) * (SORT_BUCKET_COUNT - 1)) | 0;
+      if (bIdx < 0) bIdx = 0;
+      else if (bIdx >= SORT_BUCKET_COUNT) bIdx = SORT_BUCKET_COUNT - 1;
+      this._sortBuckets[bIdx].push(slot);
+    };
 
     const boats = this.world.boats;
     for (let i = 0; i < boats.length; i++) {
       const b = boats[i];
       if (b.x < viewL || b.x > viewR || b.y < viewT || b.y > viewB) continue;
-      vis.push({ kind: 'boat', y: b.y, ref: b });
+      pushBucket(0, b.y, b);
     }
 
-    const chars = this.world.characters;
+    // SpatialHash query when zoomed in, or direct array when showing whole map
+    const useSpatial = this.world.spatialHash && (viewR - viewL) < 2600;
+    const chars = useSpatial
+      ? this.world.spatialHash.queryBox(viewL, viewT, viewR, viewB, this._charQueryBuf)
+      : this.world.characters;
+
+    let visCharCount = 0;
+    const allowClose = lv >= 2 && zoom > 1.55;
+    const allowShadow = lv >= 2 && zoom >= 1.35;
+    const showNameplates = (lv >= 2 && zoom > 1.35) || this.selectedId !== null;
+    const camX = this.cam.x;
+    const camY = this.cam.y;
+
     for (let i = 0; i < chars.length; i++) {
       const c = chars[i];
       if (c.state === 'Sailing') continue;
       if (c.x < viewL || c.x > viewR || c.y < viewT || c.y > viewB) continue;
-      vis.push({ kind: 'char', y: c.y, ref: c });
+      pushBucket(1, c.y, c);
+      visCharCount++;
+
+      const dx = c.x - camX;
+      const dy = c.y - camY;
+      const d2 = dx * dx + dy * dy;
+
+      // Track strictly top 3 closest characters for 192px Close tier (matches maxCloseVariants=3 budget, zero thrashing!)
+      if (allowClose && c.id !== this.followId) {
+        const effD2 = c.id === this.selectedId ? -1 : d2;
+        if (effD2 < topClose[2].d2) {
+          topClose[2].id = c.id;
+          topClose[2].d2 = effD2;
+          for (let k = 2; k > 0 && topClose[k].d2 < topClose[k - 1].d2; k--) {
+            const tmp = topClose[k]; topClose[k] = topClose[k - 1]; topClose[k - 1] = tmp;
+          }
+        }
+      }
+
+      // Track up to 15 nameplates (selected, party, closest nearby)
+      if (showNameplates && (lv > 1 || c.id === this.selectedId)) {
+        const nameScore = c.id === this.selectedId ? -2 : c.inParty ? -1 : d2;
+        if (nameScore < topName[14].d2) {
+          topName[14].id = c.id;
+          topName[14].d2 = nameScore;
+          for (let k = 14; k > 0 && topName[k].d2 < topName[k - 1].d2; k--) {
+            const tmp = topName[k]; topName[k] = topName[k - 1]; topName[k - 1] = tmp;
+          }
+        }
+      }
+    }
+
+    // Populate fast lookup Sets cleanly
+    for (let i = 0; i < 3 && topClose[i].id !== -1; i++) {
+      this._topCloseIds.add(topClose[i].id);
+    }
+    for (let i = 0; i < 15 && topName[i].id !== -1; i++) {
+      this._topNameIds.add(topName[i].id);
     }
 
     if (this.world.monsters) {
@@ -774,78 +969,123 @@ export class Renderer {
         const m = monsters[i];
         if (m.hp <= 0) continue;
         if (m.x < viewL || m.x > viewR || m.y < viewT || m.y > viewB) continue;
-        vis.push({ kind: 'monster', y: m.y, ref: m });
+        pushBucket(2, m.y, m);
       }
     }
 
-    vis.sort((a, b) => a.y - b.y);
+    // Fast in-bucket insertion sort + draw!
+    let monMs = 0;
+    let charMs = 0;
 
-    // 6. Draw sorted Boats, Monsters & Anime Characters
-    for (let i = 0; i < vis.length; i++) {
-      const item = vis[i];
-      if (item.kind === 'boat') {
-        this._drawBoat(ctx, item.ref);
-      } else if (item.kind === 'monster') {
-        this._drawMonster(ctx, item.ref, alpha, zoom, sunHoriz);
-      } else {
-        this._drawCharacter(ctx, item.ref, alpha, zoom, sunHoriz, sun.height, shadowVec);
+    // Optional single-batch contact shadow pass for close zoom (zero per-character save/restore!)
+    if (allowShadow && this.spriteFactory.contactShadow) {
+      const lutIdx = Math.min(15, Math.max(0, ((sun.height + 0.3) * 12) | 0));
+      ctx.globalAlpha = SHADOW_ALPHA_LUT[lutIdx];
+      const shImg = this.spriteFactory.contactShadow;
+      const shDx = shadowVec.dx * 2.5 - 12;
+      const shDy = shadowVec.dy * 1.2 - 6;
+      for (let i = 0; i < chars.length; i++) {
+        const c = chars[i];
+        if (c.state === 'Sailing' || c.id === this.followId) continue;
+        if (c.x < viewL || c.x > viewR || c.y < viewT || c.y > viewB) continue;
+        const cx = (c.prevX + (c.x - c.prevX) * alpha + shDx) | 0;
+        const cy = (c.prevY + (c.y - c.prevY) * alpha + shDy) | 0;
+        ctx.drawImage(shImg, cx, cy, 24, 12);
       }
+      ctx.globalAlpha = 1;
+      drawCalls++;
     }
 
-    // Hero Hold-E Progress Ring & Companion Familiar
+    const isFarLod = zoom < farZoomCut;
+    if (isFarLod) ctx.imageSmoothingEnabled = false;
+
+    for (let b = 0; b < SORT_BUCKET_COUNT; b++) {
+      const bucket = this._sortBuckets[b];
+      const bLen = bucket.length;
+      if (bLen === 0) continue;
+      if (bLen > 1) {
+        for (let i = 1; i < bLen; i++) {
+          const cur = bucket[i];
+          const cy = cur.y;
+          let j = i - 1;
+          while (j >= 0 && bucket[j].y > cy) {
+            bucket[j + 1] = bucket[j];
+            j--;
+          }
+          bucket[j + 1] = cur;
+        }
+      }
+      for (let i = 0; i < bLen; i++) {
+        const item = bucket[i];
+        if (item.kind === 0) {
+          this._drawBoat(ctx, item.ref);
+          drawCalls++;
+        } else if (item.kind === 2) {
+          const tm0 = performance.now();
+          this._drawMonster(ctx, item.ref, alpha, zoom, sunHoriz);
+          monMs += performance.now() - tm0;
+          drawCalls += 2;
+        } else {
+          const tc0 = performance.now();
+          this._drawCharacter(ctx, item.ref, alpha, zoom, sunHoriz, sun.height, isFarLod);
+          charMs += performance.now() - tc0;
+          drawCalls += isFarLod ? 1 : 2;
+        }
+      }
+    }
+    if (isFarLod) ctx.imageSmoothingEnabled = true;
+
+    const sortOverheadMs = Math.max(0, (performance.now() - tEnt0) - monMs - charMs);
+    charMs += sortOverheadMs;
+
     this._drawHeroOverlayRings(ctx);
     this._drawFamiliar(ctx);
 
-    // Combat FX (pooled slash arcs, projectiles, floating damage numbers)
+    const tPart0 = performance.now();
     this._drawCombatFX(ctx, viewL, viewR, viewT, viewB);
-
-    // 7. Pooled Simulation Particles + Pooled Ambient Life (seagulls, petals, butterflies, seeds)
     this._drawParticles(ctx, viewL, viewR, viewT, viewB);
-    this._updateAndDrawAmbientLife(ctx, frameDtSec, viewL, viewR, viewT, viewB);
-
-    // 8. Fluffy Anime Clouds at 2 parallax speeds (tinted by time of day)
+    if (lv >= 2) {
+      this._updateAndDrawAmbientLife(ctx, frameDtSec, viewL, viewR, viewT, viewB);
+    }
     this._drawAnimeClouds(ctx, frameDtSec, viewL, viewR, viewT, viewB, sun, daylight, night);
+    const partMs = performance.now() - tPart0;
 
-    // Island Name Tags
     if (zoom < 1.55) {
       this._drawIslandLabels(ctx, viewL, viewR, viewT, viewB, zoom);
+      drawCalls += 9;
     }
 
     ctx.restore(); // End World Camera Transform
 
-    // 9. 3-Step Lighting Mood: (a) Multiply Tint, (b) Dawn/Dusk Soft-Light Warmth, (c) Vignette + Night Bloom
+    // 9. Lighting Mood: cached 1/60-day multiply rect + capped lights (max 60, >= 6px on screen) + sun + vignette
+    const tLight0 = performance.now();
     const tint = sun.getAmbientTint();
     if (tint.a > 0.01) {
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = `rgba(${tint.r}, ${tint.g}, ${tint.b}, ${tint.a.toFixed(3)})`;
+      ctx.fillStyle = tint.css;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
+      drawCalls++;
     }
 
-    if (sun.isDawnOrDusk && this.effectiveQuality !== 'low') {
-      const warmStrength = clamp(1 - Math.abs(daylight - 0.5) * 2.4, 0, 0.28);
-      if (warmStrength > 0.02) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'soft-light';
-        ctx.fillStyle = `rgba(255, 168, 92, ${warmStrength.toFixed(3)})`;
-        ctx.fillRect(0, 0, W, H);
-        ctx.restore();
-      }
+    if (lv >= 3 && tint.warmAlpha > 0.02 && tint.warmCss) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.fillStyle = tint.warmCss;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+      drawCalls++;
     }
 
-    // Night Bloom & Lava Glow ('lighter')
     this._drawWorldLights(ctx, W, H, zoom, viewL, viewR, viewT, viewB, night);
-
-    // 10. Anime Sun + Thin Rays + Dawn/Dusk God Rays
     this._drawCelestialSunAndGodRays(ctx, W, H, sun, sunScreenX, sunScreenY);
 
-    // 11. Subtle Cinematic Vignette + Impact Flash / Lightning / Speed Lines
     if (this.vignetteCanvas) {
-      ctx.save();
       ctx.globalAlpha = this.followId !== null ? 0.95 : 0.42;
       ctx.drawImage(this.vignetteCanvas, 0, 0, W, H);
-      ctx.restore();
+      ctx.globalAlpha = 1;
+      drawCalls++;
     }
 
     const flashAlpha = Math.max(
@@ -853,31 +1093,46 @@ export class Renderer {
       this.world.cinematic ? this.world.cinematic.lightningAlpha * 0.5 : 0
     );
     if (flashAlpha > 0.02) {
-      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.65, flashAlpha).toFixed(2)})`;
+      ctx.globalAlpha = Math.min(0.65, flashAlpha);
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
     }
 
-    if (this.world.hero && this.world.hero.speedLinesTimer > 0 && this.effectiveQuality !== 'low') {
+    if (this.world.hero && this.world.hero.speedLinesTimer > 0 && lv >= 2) {
       this._drawSpeedLines(ctx, W, H);
     }
 
-    // Screen-Edge Directional Arrow toward Active Quest Waypoint
     this._drawQuestEdgeArrow(ctx, W, H);
 
-    // Temporary KO Respawn or Opening Cold-Open Black Screen Fade
     const blackFade = Math.max(
       this.world.hero ? this.world.hero.koRespawnFade : 0,
       this.world.cinematic ? (this.world.cinematic.fadeBlackAlpha || 0) : 0
     );
     if (blackFade > 0.02) {
-      ctx.fillStyle = `rgba(6, 9, 22, ${Math.min(0.98, blackFade).toFixed(2)})`;
+      ctx.globalAlpha = Math.min(0.98, blackFade);
+      ctx.fillStyle = '#060916';
       ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
     }
 
     ctx.restore(); // End DPR transform
-
-    const frameMs = performance.now() - t0;
-    this._updateQualityScaler(Math.max(frameDtSec * 1000, frameMs));
+    const tEnd = performance.now();
+    const frameMs = tEnd - t0;
+    if (perf) {
+      perf.renderMs = +frameMs.toFixed(2);
+      perf.drawCalls = drawCalls;
+      perf.visibleCharacters = visCharCount;
+      perf.qualityLevel = this.qualityLevel;
+      perf.sections.ocean = +Math.max(0, tOcean1 - tOcean0).toFixed(2);
+      perf.sections.islands = +Math.max(0, (tIslands1 - tIslands0) - bldMs).toFixed(2);
+      perf.sections.buildings = +bldMs.toFixed(2);
+      perf.sections.characters = +charMs.toFixed(2);
+      perf.sections.monsters = +monMs.toFixed(2);
+      perf.sections.particles = +partMs.toFixed(2);
+      perf.sections.lighting = +Math.max(0, tEnd - tLight0).toFixed(2);
+    }
+    this._updateQualityScaler(Math.max(frameDtSec * 1000, frameMs), frameDtSec);
   }
 
   _drawPulsingFoam(ctx, isl) {
@@ -1034,14 +1289,12 @@ export class Renderer {
           break;
         }
         case 'lavaPulse': {
-          const glow = 0.24 + Math.sin(t * 3.2) * 0.14;
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.fillStyle = `rgba(251, 146, 60, ${glow.toFixed(2)})`;
+          const glow = 0.14 + (Math.sin(t * 3.2) * 0.5 + 0.5) * 0.24;
+          const li = Math.min(7, Math.max(0, ((glow - 0.12) / 0.26 * 7) | 0));
+          ctx.fillStyle = LAVA_STYLES[li];
           ctx.beginPath();
-          ctx.arc(0, -10, 34, 0, Math.PI * 2);
+          ctx.arc(p.x | 0, (p.y - 10) | 0, 34, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
           break;
         }
         case 'fountain': {
@@ -1144,7 +1397,7 @@ export class Renderer {
     }
   }
 
-  _drawCharacter(ctx, c, alpha, zoom, sunHoriz, sunHeight, shadowVec) {
+  _drawCharacter(ctx, c, alpha, zoom, sunHoriz, sunHeight, isFarLod = false) {
     const x = c.prevX + (c.x - c.prevX) * alpha;
     const y = c.prevY + (c.y - c.prevY) * alpha;
     const isSelected = c.id === this.selectedId;
@@ -1152,12 +1405,11 @@ export class Renderer {
 
     // 1. LIVE PAPER-DOLL HERO (Follow / 3rd-Person Mode)
     if (isFollowed) {
-      // Glowing follow halo under hero
       const pulse = 1 + Math.sin(this.animTime * 5) * 0.1;
       ctx.strokeStyle = '#7dd3fc';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(x, y + 1, 18 * pulse, 8 * pulse, 0, 0, Math.PI * 2);
+      ctx.ellipse(x | 0, (y + 1) | 0, 18 * pulse, 8 * pulse, 0, 0, Math.PI * 2);
       ctx.stroke();
 
       drawLiveHeroPaperDoll(ctx, c, x, y, this.animTime, sunHoriz, sunHeight, this.world, 390);
@@ -1168,31 +1420,21 @@ export class Renderer {
       return;
     }
 
-    // 2. FAR ZOOM (< 0.6): 2-3px silhouette using hair + outfit color
-    if (zoom < 0.6 && !isSelected) {
-      const rec = generateCharacterRecipe(c, this.world);
-      const sp = SPECIES[c.species];
-      ctx.fillStyle = rec.outfitColors ? rec.outfitColors.primary : (sp ? sp.dotColor : '#ffffff');
-      ctx.fillRect((x - 1.5) | 0, (y - 3) | 0, 3, 3);
-      ctx.fillStyle = rec.hairColor || '#fef3c7';
-      ctx.fillRect((x - 1.5) | 0, (y - 5) | 0, 3, 2);
-      if (c.alignment === 'harmful') {
-        ctx.strokeStyle = '#fca5a5';
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect((x - 2.2) | 0, (y - 5.5) | 0, 4.4, 6);
+    // 2. FAR ZOOM: batched crisp 2-3px dot using cached species colors (no face, shadow, name or recipe work!)
+    if (isFarLod && !isSelected) {
+      if (!c._dotBodyCol) {
+        const rec = generateCharacterRecipe(c, this.world);
+        const sp = SPECIES[c.species];
+        c._dotBodyCol = rec.outfitColors ? rec.outfitColors.primary : (sp ? sp.dotColor : '#ffffff');
+        c._dotHairCol = rec.hairColor || '#fef3c7';
       }
+      const rx = (x - 1.5) | 0;
+      const ry = (y - 3) | 0;
+      ctx.fillStyle = c._dotBodyCol;
+      ctx.fillRect(rx, ry, 3, 3);
+      ctx.fillStyle = c._dotHairCol;
+      ctx.fillRect(rx, ry - 2, 3, 2);
       return;
-    }
-
-    // Soft circular contact shadow under character (alpha follows sun height)
-    if (this.spriteFactory.contactShadow) {
-      const sAlpha = clamp(0.18 + Math.max(0, sunHeight) * 0.22, 0.14, 0.42);
-      ctx.save();
-      ctx.globalAlpha = sAlpha;
-      const sx = x + shadowVec.dx * 2.5;
-      const sy = y + shadowVec.dy * 1.2;
-      ctx.drawImage(this.spriteFactory.contactShadow, sx - 12, sy - 6, 24, 12);
-      ctx.restore();
     }
 
     if (isSelected) {
@@ -1200,30 +1442,32 @@ export class Renderer {
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(x, y + 1, 14 * pulse, 7 * pulse, 0, 0, Math.PI * 2);
+      ctx.ellipse(x | 0, (y + 1) | 0, 14 * pulse, 7 * pulse, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // 3. MID (0.6..1.5 -> 96px baked sprite) vs CLOSE (> 1.5 or selected -> 192px, capped at 96px on Low)
+    // 3. Draw at exact screen-matched mip size: small (48px), mid (96px), or close (192px strictly top-8 + selected)
     const isNight = this.world.sun.nightStrength > 0.25;
-    if (c.isDemonKing || c.species === 'DemonKing') {
-      // Faint violet aura + drifting ember particles for Demon King
-      ctx.save();
+    if ((c.isDemonKing || c.species === 'DemonKing') && this.qualityLevel >= 2) {
       ctx.globalAlpha = 0.26 + Math.sin(this.animTime * 4) * 0.08;
       ctx.fillStyle = '#7c3aed';
       ctx.beginPath();
-      ctx.ellipse(x, y - 16, 20, 26, 0, 0, Math.PI * 2);
+      ctx.ellipse(x | 0, (y - 16) | 0, 20, 26, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
-      if (Math.random() < 0.14 && this.effectiveQuality !== 'low') {
+      ctx.globalAlpha = 1;
+      if (Math.random() < 0.14) {
         this.world.particles.spawn(x + (Math.random() - 0.5) * 18, y - 10, (Math.random() - 0.5) * 8, -22, 2.2, '#fb923c', 0.9);
       }
     }
-    const tier = (this.effectiveQuality !== 'low' && (zoom > 1.5 || isSelected)) ? 'close' : 'mid';
+    const tier = (this._topCloseIds.has(c.id))
+      ? 'close'
+      : zoom < 1.05
+      ? 'small'
+      : 'mid';
     this.spriteFactory.drawCharacter(ctx, c, x, y, this.animTime, sunHoriz, tier, sunHeight, isNight, this.world);
 
-    // Name tag pill only at close zoom (> 1.5) or when selected
-    if (zoom > 1.5 || isSelected) {
+    // Nameplates only at close zoom or selected, capped at 15 via _topNameIds
+    if (this._topNameIds.has(c.id)) {
       this._drawNameplate(ctx, c, x, y - 42, isSelected);
     }
 
@@ -1233,24 +1477,38 @@ export class Renderer {
   }
 
   _drawNameplate(ctx, c, x, y, highlight) {
-    ctx.save();
-    ctx.font = highlight ? 'bold 9.5px "Segoe UI", sans-serif' : '8.5px "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
     const rankTag = c.adv ? `[${c.adv.rank}] ` : c.role === 'Ruler' ? '♛ ' : '';
-    const label = `${rankTag}${c.name}${c.reformed ? ' ★' : ''}`;
-    const tw = ctx.measureText(label).width + 10;
-
-    ctx.fillStyle = highlight ? 'rgba(20, 24, 48, 0.88)' : 'rgba(20, 24, 48, 0.68)';
-    ctx.strokeStyle = c.isHero ? '#38bdf8' : highlight ? '#fde047' : 'rgba(255, 250, 235, 0.35)';
-    ctx.lineWidth = c.isHero ? 1.4 : 0.9;
-    ctx.beginPath();
-    ctx.roundRect(x - tw * 0.5, y - 10, tw, 13, 6.5);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = c.alignment === 'harmful' ? '#fca5a5' : highlight ? '#fef08a' : '#fffbeb';
-    ctx.fillText(label, x, y - 0.5);
-    ctx.restore();
+    const refTag = c.reformed ? ' ★' : '';
+    const key = `${c.id}|${c.name}|${rankTag}|${refTag}|${highlight ? 1 : 0}|${c.isHero ? 1 : 0}`;
+    let cached = this._labelCache.get(key);
+    if (!cached) {
+      if (this._labelCache.size >= 96) {
+        const oldestKey = this._labelCache.keys().next().value;
+        const old = this._labelCache.get(oldestKey);
+        this._labelCache.delete(oldestKey);
+        if (old?.canvas) { old.canvas.width = 0; old.canvas.height = 0; }
+      }
+      const label = `${rankTag}${c.name}${refTag}`;
+      const lc = createOffscreen(180, 22);
+      const lctx = lc.getContext('2d');
+      lctx.font = highlight ? 'bold 10px sans-serif' : '9px sans-serif';
+      lctx.textAlign = 'center';
+      lctx.textBaseline = 'middle';
+      const tw = Math.min(172, Math.ceil(lctx.measureText(label).width + 12));
+      const x0 = ((180 - tw) * 0.5) | 0;
+      lctx.fillStyle = highlight ? 'rgba(20, 24, 48, 0.88)' : 'rgba(20, 24, 48, 0.68)';
+      lctx.strokeStyle = c.isHero ? '#38bdf8' : highlight ? '#fde047' : 'rgba(255, 250, 235, 0.35)';
+      lctx.lineWidth = c.isHero ? 1.4 : 0.9;
+      lctx.beginPath();
+      lctx.roundRect(x0, 3, tw, 15, 7);
+      lctx.fill();
+      lctx.stroke();
+      lctx.fillStyle = c.alignment === 'harmful' ? '#fca5a5' : highlight ? '#fef08a' : '#fffbeb';
+      lctx.fillText(label, 90, 11);
+      cached = { canvas: lc, hw: 90, hh: 15 };
+      this._labelCache.set(key, cached);
+    }
+    ctx.drawImage(cached.canvas, (x - cached.hw) | 0, (y - cached.hh) | 0);
   }
 
   _drawKingdomAndGuildDecor(ctx, isl) {
@@ -1313,10 +1571,13 @@ export class Renderer {
       ctx.arc(0, 0, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = 'bold 9px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('⚔', 0, 3);
+      // Vector crossed-swords crest (avoids costly Windows emoji font fallback)
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-4, 4); ctx.lineTo(4, -4);
+      ctx.moveTo(4, 4); ctx.lineTo(-4, -4);
+      ctx.stroke();
       ctx.restore();
     }
   }
@@ -1324,6 +1585,8 @@ export class Renderer {
   _drawQuestAndNodes(ctx, viewL, viewR, viewT, viewB) {
     const qr = this.world.questRunner;
     if (qr) {
+      // Skip tiny ambient gather nodes when zoomed far out; always keep quest beacon visible
+      if (this.cam.zoom >= 0.65) {
       // Interactable resource patches, work stations & quest clues
       const nodes = qr.nodes;
       for (let i = 0; i < nodes.length; i++) {
@@ -1379,6 +1642,7 @@ export class Renderer {
           ctx.beginPath(); ctx.arc(0, -8 + bob, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         ctx.restore();
+      }
       }
 
       // Active Quest Gold Waypoint Pillar
@@ -1653,22 +1917,37 @@ export class Renderer {
     }
     ctx.restore();
 
-    // 3. Pooled floating damage numbers
-    ctx.save();
-    ctx.textAlign = 'center';
+    // 3. Pre-rendered cached floating damage numbers (zero per-frame font string / strokeText)
     for (let i = 0; i < combat.floatTexts.length; i++) {
       const f = combat.floatTexts[i];
       if (!f.active || f.x < viewL || f.x > viewR || f.y < viewT || f.y > viewB) continue;
-      const alpha = 1 - f.life / f.maxLife;
-      ctx.globalAlpha = alpha;
-      ctx.font = `800 ${Math.round(11 * f.scale)}px "Segoe UI", sans-serif`;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.6;
-      ctx.strokeText(f.text, f.x, f.y);
-      ctx.fillStyle = f.color;
-      ctx.fillText(f.text, f.x, f.y);
+      const sc = f.scale > 1.1 ? 14 : 11;
+      const key = `${f.text}|${f.color}|${sc}`;
+      let sp = this._dmgCache.get(key);
+      if (!sp) {
+        if (this._dmgCache.size >= 64) {
+          const oldK = this._dmgCache.keys().next().value;
+          const oldV = this._dmgCache.get(oldK);
+          this._dmgCache.delete(oldK);
+          if (oldV?.canvas) { oldV.canvas.width = 0; oldV.canvas.height = 0; }
+        }
+        const dc = createOffscreen(96, 28);
+        const dctx = dc.getContext('2d');
+        dctx.font = sc === 14 ? 'bold 14px sans-serif' : 'bold 11px sans-serif';
+        dctx.textAlign = 'center';
+        dctx.textBaseline = 'middle';
+        dctx.strokeStyle = '#0f172a';
+        dctx.lineWidth = 2.6;
+        dctx.strokeText(f.text, 48, 14);
+        dctx.fillStyle = f.color || '#ffffff';
+        dctx.fillText(f.text, 48, 14);
+        sp = { canvas: dc, hw: 48, hh: 14 };
+        this._dmgCache.set(key, sp);
+      }
+      ctx.globalAlpha = 1 - f.life / f.maxLife;
+      ctx.drawImage(sp.canvas, (f.x - sp.hw) | 0, (f.y - sp.hh) | 0);
     }
-    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   _drawSpeedLines(ctx, W, H) {
@@ -1835,7 +2114,7 @@ export class Renderer {
   }
 
   _drawAnimeClouds(ctx, dt, viewL, viewR, viewT, viewB, sun, daylight, night) {
-    const cloudLimit = this.effectiveQuality === 'high' ? this.cloudVariants.length : this.effectiveQuality === 'medium' ? 8 : 4;
+    const cloudLimit = this.effectiveQuality === 'high' ? this.cloudVariants.length : this.effectiveQuality === 'medium' ? 6 : 3;
     const duskWeight = sun.isDawnOrDusk ? clamp(1 - Math.abs(daylight - 0.5) * 2.2, 0, 1) : 0;
     const nightWeight = clamp(night * 1.15, 0, 1);
 
@@ -1868,29 +2147,44 @@ export class Renderer {
   }
 
   _drawIslandLabels(ctx, viewL, viewR, viewT, viewB, zoom) {
-    ctx.save();
     const fontSize = Math.max(13, Math.round(16 / Math.max(0.42, zoom * 0.85)));
-    ctx.font = `700 ${fontSize}px Georgia, "Palatino Linotype", serif`;
-    ctx.textAlign = 'center';
     for (let i = 0; i < this.world.islands.length; i++) {
       const isl = this.world.islands[i];
       if (isl.x + isl.radius < viewL || isl.x - isl.radius > viewR || isl.y + isl.radius < viewT || isl.y - isl.radius > viewB) {
         continue;
       }
+      const key = `${isl.id}|${fontSize}`;
+      let sp = this._islandLabelCache.get(key);
+      if (!sp) {
+        if (this._islandLabelCache.size >= 48) {
+          const oldK = this._islandLabelCache.keys().next().value;
+          const oldV = this._islandLabelCache.get(oldK);
+          this._islandLabelCache.delete(oldK);
+          if (oldV?.canvas) { oldV.canvas.width = 0; oldV.canvas.height = 0; }
+        }
+        const cw = 220;
+        const ch = fontSize + 18;
+        const lc = createOffscreen(cw, ch);
+        const lctx = lc.getContext('2d');
+        lctx.font = `700 ${fontSize}px Georgia, serif`;
+        lctx.textAlign = 'center';
+        lctx.textBaseline = 'middle';
+        const w = Math.min(cw - 8, lctx.measureText(isl.name).width + 20);
+        lctx.fillStyle = 'rgba(18, 22, 46, 0.74)';
+        lctx.strokeStyle = isl.isHostile ? 'rgba(248, 113, 113, 0.55)' : isl.isSanctuary ? 'rgba(253, 224, 71, 0.6)' : 'rgba(255, 250, 235, 0.35)';
+        lctx.lineWidth = 1.2;
+        lctx.beginPath();
+        lctx.roundRect((cw - w) * 0.5, 4, w, fontSize + 9, 10);
+        lctx.fill();
+        lctx.stroke();
+        lctx.fillStyle = isl.isHostile ? '#fecaca' : isl.isSanctuary ? '#fef08a' : '#fffbeb';
+        lctx.fillText(isl.name, cw * 0.5, ch * 0.5);
+        sp = { canvas: lc, hw: cw * 0.5, ch };
+        this._islandLabelCache.set(key, sp);
+      }
       const ly = isl.y - isl.radius - 22;
-      ctx.fillStyle = 'rgba(18, 22, 46, 0.74)';
-      ctx.strokeStyle = isl.isHostile ? 'rgba(248, 113, 113, 0.55)' : isl.isSanctuary ? 'rgba(253, 224, 71, 0.6)' : 'rgba(255, 250, 235, 0.35)';
-      ctx.lineWidth = 1.2;
-      const w = ctx.measureText(isl.name).width + 20;
-      ctx.beginPath();
-      ctx.roundRect(isl.x - w * 0.5, ly - fontSize, w, fontSize + 9, 10);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = isl.isHostile ? '#fecaca' : isl.isSanctuary ? '#fef08a' : '#fffbeb';
-      ctx.fillText(isl.name, isl.x, ly - 3);
+      ctx.drawImage(sp.canvas, (isl.x - sp.hw) | 0, (ly - sp.ch * 0.75) | 0);
     }
-    ctx.restore();
   }
 
   _drawWorldLights(ctx, W, H, zoom, viewL, viewR, viewT, viewB, night) {
@@ -1900,23 +2194,26 @@ export class Renderer {
     ctx.translate(-this.cam.x, -this.cam.y);
     ctx.globalCompositeOperation = 'lighter';
 
-    for (let i = 0; i < this.world.islands.length; i++) {
+    let lightDraws = 0;
+    for (let i = 0; i < this.world.islands.length && lightDraws < 60; i++) {
       const isl = this.world.islands[i];
       const pad = isl.radius + 170;
       if (isl.x + pad < viewL || isl.x - pad > viewR || isl.y + pad < viewT || isl.y - pad > viewB) {
         continue;
       }
-      for (let j = 0; j < isl.lights.length; j++) {
+      for (let j = 0; j < isl.lights.length && lightDraws < 60; j++) {
         const l = isl.lights[j];
         if (!l.alwaysOn && night <= 0.06) continue;
-        if (zoom < 0.35 && !l.alwaysOn && l.radius < 80) continue;
+        if (l.x + l.radius < viewL || l.x - l.radius > viewR || l.y + l.radius < viewT || l.y - l.radius > viewB) continue;
+        const r = l.radius * (1 + night * 0.35);
+        // Skip lights smaller than 6px diameter on screen
+        if (r * 2 * zoom < 6) continue;
         const sprite = this.glowSprites.get(l.color);
         if (!sprite) continue;
-        // Larger radius soft bloom at night
         const strength = l.alwaysOn ? 0.32 + night * 0.62 : night * 0.68;
         ctx.globalAlpha = clamp(strength, 0, 0.9);
-        const r = l.radius * (1 + night * 0.35);
         ctx.drawImage(sprite, (l.x - r) | 0, (l.y - r) | 0, (r * 2) | 0, (r * 2) | 0);
+        lightDraws++;
       }
     }
     ctx.restore();

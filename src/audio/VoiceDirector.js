@@ -699,6 +699,10 @@ export class VoiceDirector {
     if (!this.settings.accentSfxEnabled || !this.settings.voiceEnabled || !this.audio?.ctx || !this.audio.unlocked || this.audio.muted) {
       return;
     }
+    // Disable synthesized voice accents cleanly whenever frame time > 20 ms
+    if (typeof window !== 'undefined' && window.__septalisPerf && window.__septalisPerf.avgFrameMs > 20) {
+      return;
+    }
     const kind = profile?.accentSfx;
     if (!kind) return;
 

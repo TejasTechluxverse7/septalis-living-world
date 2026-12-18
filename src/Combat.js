@@ -2,8 +2,8 @@
 
 import { CLASSES, SKILLS } from './data/skills.js';
 
-export const MAX_PROJECTILES = 40;
-export const MAX_FLOAT_TEXTS = 30;
+export const MAX_PROJECTILES = 30;
+export const MAX_FLOAT_TEXTS = 20;
 export const MAX_SLASH_ARCS = 16;
 
 export class CombatEngine {
@@ -14,6 +14,7 @@ export class CombatEngine {
     this.hitStopTimer = 0;
     this._abstractAccum = 0;
     this._npcAtkTimers = new Map();
+    this._preyBuf = [];
 
     // Pre-allocated projectile pool (cap 40)
     this.projectiles = new Array(MAX_PROJECTILES);
@@ -325,11 +326,19 @@ export class CombatEngine {
         continue;
       }
 
-      // Healer NPC party heal check
+      // Healer NPC party heal check (spatial query instead of full 187-char scan)
       if (c.adv && c.adv.classKey === 'Healer' && c.adv.mp >= 15) {
-        const hurtAlly = world.characters.find(
-          (o) => o.adv && o.adv.partyId === c.adv.partyId && o.adv.hp < o.adv.maxHp * 0.72 && Math.hypot(o.x - c.x, o.y - c.y) < 160
-        );
+        let hurtAlly = null;
+        if (world.spatialHash) {
+          const nearby = world.spatialHash.query(c.x, c.y, 160, this._preyBuf);
+          for (let k = 0; k < nearby.length; k++) {
+            const o = nearby[k];
+            if (o.adv && o.adv.partyId === c.adv.partyId && o.adv.hp < o.adv.maxHp * 0.72 && Math.hypot(o.x - c.x, o.y - c.y) < 160) {
+              hurtAlly = o;
+              break;
+            }
+          }
+        }
         if (hurtAlly) {
           c.adv.mp -= 15;
           hurtAlly.adv.hp = Math.min(hurtAlly.adv.maxHp, hurtAlly.adv.hp + 38);
@@ -382,14 +391,17 @@ export class CombatEngine {
       if (m.hp <= 0) continue;
       if ((m.x - camX) ** 2 + (m.y - camY) ** 2 <= nearD2) continue;
 
-      const fighter = world.characters.find(
-        (c) =>
-          !c.isPlayerControlled &&
-          c.knockedOutTimer <= 0 &&
-          c.state !== 'Sailing' &&
-          (c.adv || c.role === 'Guard') &&
-          Math.hypot(c.x - m.x, c.y - m.y) < 95
-      );
+      let fighter = null;
+      if (world.spatialHash) {
+        const nearby = world.spatialHash.query(m.x, m.y, 95, this._preyBuf);
+        for (let k = 0; k < nearby.length; k++) {
+          const c = nearby[k];
+          if (!c.isPlayerControlled && c.knockedOutTimer <= 0 && c.state !== 'Sailing' && (c.adv || c.role === 'Guard') && (c.x - m.x) ** 2 + (c.y - m.y) ** 2 < 95 * 95) {
+            fighter = c;
+            break;
+          }
+        }
+      }
       if (!fighter) continue;
 
       const npcPower = fighter.adv ? fighter.adv.attack + fighter.adv.level * 2 : 18;
@@ -413,8 +425,9 @@ export class CombatEngine {
   _findNearestPrey(mx, my, maxR, world) {
     let best = null;
     let bestD2 = maxR * maxR;
-    for (let i = 0; i < world.characters.length; i++) {
-      const c = world.characters[i];
+    const pool = world.spatialHash ? world.spatialHash.query(mx, my, maxR, this._preyBuf) : world.characters;
+    for (let i = 0; i < pool.length; i++) {
+      const c = pool[i];
       if (c.state === 'Sailing' || c.knockedOutTimer > 0 || c.alignment === 'harmful') continue;
       const d2 = (c.x - mx) ** 2 + (c.y - my) ** 2;
       if (d2 < bestD2) {

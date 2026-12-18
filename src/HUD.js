@@ -16,6 +16,13 @@ export class GameHUD extends UIController {
     this._lastPlayerHudUpdate = 0;
     this._selectedSummonIdx = 0;
     this._activeModal = null;
+    this._lastAlertKey = '';
+    this._lastCutInKey = '';
+    this._lastFanfareKey = '';
+    this._lastAudioUnlocked = null;
+    this._lastVoiceSubKey = '';
+    this._lastVoiceSubAt = 0;
+    this._lastToastKey = '';
 
     this._bindGameElements();
     this._wireGameCallbacks();
@@ -136,6 +143,16 @@ export class GameHUD extends UIController {
     this.btnDbgVoiceCancel = document.getElementById('dbg-voice-cancel');
     this.voiceDebugOpen = false;
     this._lastVoiceDebugAt = 0;
+
+    this.elPerfOverlay = document.getElementById('perf-overlay');
+    this.elPerfBody = document.getElementById('perf-body');
+    this.perfOpen = false;
+    this._lastPerfAt = 0;
+
+    this.btnRendererToggle = document.getElementById('btn-renderer-toggle');
+    if (this.btnRendererToggle) {
+      this.btnRendererToggle.textContent = this.renderer?.is3D ? '🧊 3D WebGL' : '🖼 2D Canvas';
+    }
 
     // Anime Banners
     this.elAlertBanner = document.getElementById('invasion-alert-banner');
@@ -274,6 +291,10 @@ export class GameHUD extends UIController {
 
     this.btnDbgVoiceTest?.addEventListener('click', () => this.systems.voice?.testNarratorSample());
     this.btnDbgVoiceCancel?.addEventListener('click', () => this.systems.voice?.cancel());
+    this.btnRendererToggle?.addEventListener('click', () => {
+      const next = this.renderer?.is3D ? '2d' : '3d';
+      window.setSeptalisRendererMode?.(next);
+    });
 
     // Summon Hero Confirm
     for (const clsKey of Object.keys(CLASSES)) {
@@ -565,6 +586,7 @@ export class GameHUD extends UIController {
     this.debugOpen = !this.debugOpen;
     this.elDebugOverlay?.classList.toggle('open', this.debugOpen);
     this.systems.audio?.play('ui_click');
+    if (this.debugOpen) this._updateDebugOverlay();
   }
 
   toggleVoiceDebugOverlay() {
@@ -572,6 +594,13 @@ export class GameHUD extends UIController {
     this.elVoiceDebugOverlay?.classList.toggle('open', this.voiceDebugOpen);
     this.systems.audio?.play('ui_click');
     if (this.voiceDebugOpen) this._updateVoiceDebugOverlay();
+  }
+
+  togglePerfOverlay() {
+    this.perfOpen = !this.perfOpen;
+    this.elPerfOverlay?.classList.toggle('open', this.perfOpen);
+    this.systems.audio?.play('ui_click');
+    if (this.perfOpen) this._updatePerfOverlay();
   }
 
   toggleAutoAdventure() {
@@ -618,29 +647,42 @@ export class GameHUD extends UIController {
     if (!this.systems) return;
     const { invasions, hero, dialogue } = this.systems;
 
-    // Alert Banner
+    // Alert Banner (dirty-checked; zero DOM work when unchanged)
     if (this.elAlertBanner) {
       const ab = invasions.alertBanner;
-      this.elAlertBanner.classList.toggle('active', Boolean(ab));
-      if (ab) this.elAlertBanner.textContent = `⚠ ${ab.text}`;
+      const key = ab ? ab.text : '';
+      if (key !== this._lastAlertKey) {
+        this._lastAlertKey = key;
+        this.elAlertBanner.classList.toggle('active', Boolean(ab));
+        if (ab) this.elAlertBanner.textContent = `⚠ ${ab.text}`;
+        this.world.perf?.markDomWrite(1);
+      }
     }
 
-    // Special Move 512px Cut-In & Quest Complete Fanfare
+    // Special Move 512px Cut-In & Quest Complete Fanfare (dirty-checked)
     if (this.elCutIn) {
       const ci = hero.cutIn;
-      this.elCutIn.classList.toggle('active', Boolean(ci));
-      if (ci) {
-        this.elCutInText.textContent = ci.skillName;
+      const cKey = ci ? `${ci.skillName}|${ci.entity?.id || 0}` : '';
+      if (cKey !== this._lastCutInKey) {
+        this._lastCutInKey = cKey;
+        this.elCutIn.classList.toggle('active', Boolean(ci));
+        if (ci) this.elCutInText.textContent = ci.skillName;
+        this.world.perf?.markDomWrite(1);
+      }
+      if (ci && this.cutInCtx) {
         const entity = ci.entity || hero.character;
-        if (this.cutInCtx && entity) {
-          drawCutInPortrait(this.cutInCtx, entity, ci.skillName, this.renderer.animTime, 512, 512);
-        }
+        if (entity) drawCutInPortrait(this.cutInCtx, entity, ci.skillName, this.renderer.animTime, 512, 512);
       }
     }
     if (this.elFanfare) {
       const qf = hero.questBanner;
-      this.elFanfare.classList.toggle('active', Boolean(qf));
-      if (qf) this.elFanfare.textContent = `✦ QUEST COMPLETE: ${qf.title} (+${qf.gold}g, +${qf.xp} XP) ✦`;
+      const fKey = qf ? `${qf.title}|${qf.gold}|${qf.xp}` : '';
+      if (fKey !== this._lastFanfareKey) {
+        this._lastFanfareKey = fKey;
+        this.elFanfare.classList.toggle('active', Boolean(qf));
+        if (qf) this.elFanfare.textContent = `✦ QUEST COMPLETE: ${qf.title} (+${qf.gold}g, +${qf.xp} XP) ✦`;
+        this.world.perf?.markDomWrite(1);
+      }
     }
 
     // Typewriter updates (256px expressive speaker bust)
@@ -649,31 +691,48 @@ export class GameHUD extends UIController {
     }
 
     if (this.elAudioUnlock) {
-      this.elAudioUnlock.hidden = Boolean(this.systems.audio?.unlocked);
+      const unl = Boolean(this.systems.audio?.unlocked);
+      if (unl !== this._lastAudioUnlocked) {
+        this._lastAudioUnlocked = unl;
+        this.elAudioUnlock.hidden = unl;
+        this.world.perf?.markDomWrite(1);
+      }
     }
-    if (this.elVoiceSub) {
+    if (this.elVoiceSub && (force || nowMs - this._lastVoiceSubAt >= 100)) {
+      this._lastVoiceSubAt = nowMs;
       const v = this.systems.voice;
       const showSub = Boolean(v?.isSpeaking && v.currentSubtitle);
-      this.elVoiceSub.classList.toggle('active', showSub);
-      if (showSub) this.elVoiceSub.textContent = `🎙 ${v.currentSpeaker}: ${v.currentSubtitle.slice(0, 140)}${v.currentSubtitle.length > 140 ? '…' : ''}`;
+      const subKey = showSub ? `${v.currentSpeaker}|${v.currentSubtitle.slice(0, 140)}` : '';
+      if (subKey !== this._lastVoiceSubKey) {
+        this._lastVoiceSubKey = subKey;
+        this.elVoiceSub.classList.toggle('active', showSub);
+        if (showSub) this.elVoiceSub.textContent = `🎙 ${v.currentSpeaker}: ${v.currentSubtitle.slice(0, 140)}${v.currentSubtitle.length > 140 ? '…' : ''}`;
+        this.world.perf?.markDomWrite(1);
+      }
     }
     if (this.elQuestToast) {
       const t = this.systems.questRunner?.toast;
-      this.elQuestToast.classList.toggle('active', Boolean(t));
-      if (t) {
-        this.elQuestToast.textContent = t.text;
-        this.elQuestToast.style.borderColor = t.color;
+      const tKey = t ? `${t.text}|${t.color}` : '';
+      if (tKey !== this._lastToastKey) {
+        this._lastToastKey = tKey;
+        this.elQuestToast.classList.toggle('active', Boolean(t));
+        if (t) {
+          this.elQuestToast.textContent = t.text;
+          this.elQuestToast.style.borderColor = t.color;
+        }
+        this.world.perf?.markDomWrite(1);
       }
     }
 
-    // Player HUD live update (~12 Hz)
-    if (this.systems.modeManager.mode === 'PLAYER' && (force || nowMs - this._lastPlayerHudUpdate >= 80)) {
+    // Player HUD live update (~5 Hz, pooled skill buttons)
+    if (this.systems.modeManager.mode === 'PLAYER' && (force || nowMs - this._lastPlayerHudUpdate >= 200)) {
       this._lastPlayerHudUpdate = nowMs;
-      this._updatePlayerHud();
+      this._updatePlayerHud(nowMs);
     }
 
-    // Debug F3 Overlay live update
-    if (this.debugOpen && this.elDebugBody && (force || nowMs % 120 < 30)) {
+    // Debug F3 Overlay live update (~5 Hz)
+    if (this.debugOpen && this.elDebugBody && (force || !this._lastDebugAt || nowMs - this._lastDebugAt >= 200)) {
+      this._lastDebugAt = nowMs;
       this._updateDebugOverlay();
     }
 
@@ -687,6 +746,42 @@ export class GameHUD extends UIController {
     } else if (this.voiceDebugOpen && this.elVoiceDebugBody && (force || nowMs - this._lastVoiceDebugAt >= 120)) {
       this._lastVoiceDebugAt = nowMs;
       this._updateVoiceDebugOverlay();
+    }
+
+    if (this.perfOpen && this.elPerfBody && (force || nowMs - this._lastPerfAt >= 120)) {
+      this._lastPerfAt = nowMs;
+      this._updatePerfOverlay();
+    }
+  }
+
+  _updatePerfOverlay() {
+    if (!this.elPerfBody) return;
+    const pm = this.world.perf;
+    const mem = this.renderer.getMemoryReport ? this.renderer.getMemoryReport() : {};
+    const heapMB = pm?.getJsHeapMB ? pm.getJsHeapMB() : null;
+    const sec = pm?.sections || {};
+    const memLine = `Baked MB: ${mem.totalMB ?? 0} (Port:${mem.portraitsMB ?? 0} Close:${mem.closeMB ?? 0} Mid:${mem.midMB ?? 0} Atl:${mem.atlasMB ?? 0} Isl:${mem.islandsMB ?? 0})`;
+    const coreLine = pm
+      ? `Frame ms (120): Avg ${pm.avgFrameMs.toFixed(1)} | Worst ${pm.worstFrameMs.toFixed(1)} | GC >40ms: ${pm.gcHitches}\n` +
+        `Sim/tick: ${pm.simMs}ms | Render: ${pm.renderMs}ms | Draws: ${pm.drawCalls} | Vis/Tot Chars: ${pm.visibleCharacters}/${pm.totalCharacters}\n` +
+        `Monsters: ${pm.activeMonsters} | Particles: ${pm.activeParticles} | Audio Voices: ${pm.activeAudioVoices} | DOM/s: ${pm.domUpdatesPerSec} | Heap: ${heapMB !== null ? heapMB + 'MB' : 'N/A'}\n` +
+        `Sections ms -> Ocean:${sec.ocean} Isl:${sec.islands} Bld:${sec.buildings} Chr:${sec.characters} Mon:${sec.monsters} Prt:${sec.particles} Lgt:${sec.lighting} UI:${sec.uiMinimap}\n` +
+        `${memLine}`
+      : memLine;
+
+    if (this.renderer.is3D && this.renderer.getPerfStats) {
+      const p = this.renderer.getPerfStats();
+      this.elPerfBody.textContent = [
+        `Engine: 3D WebGL | FPS: ${p.fps} | Ladder L${pm?.qualityLevel ?? 4} (${p.quality}/${p.qualityMode}) | Scale: ${p.renderScale}x DPR:${this.renderer.dpr.toFixed(2)}`,
+        `3D GPU -> Draws: ${p.calls} | Tris: ${p.triangles.toLocaleString()} | Geo: ${p.geometries} Tex: ${p.textures} (~${p.estTextureMB}MB)`,
+        coreLine,
+        `LOD -> NEAR:${this.renderer.charFactory.activeById.size} MID:${this.renderer.crowd.midCount} FAR:${this.renderer.crowd.farCount}`
+      ].join('\n');
+    } else {
+      this.elPerfBody.textContent = [
+        `Engine: 2D Canvas | FPS: ${this.renderer.fps} | Ladder L${pm?.qualityLevel ?? 4} (${this.renderer.effectiveQuality}/${this.renderer.qualityMode}) | DPR:${this.renderer.dpr.toFixed(2)}`,
+        coreLine
+      ].join('\n');
     }
   }
 
@@ -759,63 +854,115 @@ export class GameHUD extends UIController {
     }
   }
 
-  _updatePlayerHud() {
+  _updatePlayerHud(nowMs = performance.now()) {
     const h = this.systems.hero;
     const c = h.character;
     if (!c) return;
 
-    if (this.heroPortraitCtx) {
-      drawPortraitBust(this.heroPortraitCtx, c, this.renderer.animTime, 256, { sunHoriz: -Math.cos(this.world.sun.angle), world: this.world });
+    const pKey = `${c.id}|${c.mood}|${c.resonanceTimer > 0 ? 1 : 0}`;
+    if (this.heroPortraitCtx && (pKey !== this._lastHeroPortKey || !this._lastHeroPortDraw || nowMs - this._lastHeroPortDraw >= 850)) {
+      this._lastHeroPortKey = pKey;
+      this._lastHeroPortDraw = nowMs;
+      drawPortraitBust(this.heroPortraitCtx, c, this.renderer.animTime, 256, {
+        sunHoriz: -Math.cos(this.world.sun.angle),
+        world: this.world,
+        procedural: this.renderer.spriteFactory?.procedural || null
+      });
     }
-    this.elHeroTitle.textContent = `${c.name} · Rank ${h.rank} ${h.classKey}`;
-    this.elHeroMeta.textContent = `Lv.${h.level} · ${h.gold}g · ${c.resonanceTimer > 0 ? '⚡ RESONANCE' : this.world.islandsById.get(c.currentIslandId)?.name || ''}`;
-    this.elHeroHpBar.style.width = `${Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100))}%`;
-    this.elHeroMpBar.style.width = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100))}%`;
-    this.elHeroXpBar.style.width = `${Math.max(0, Math.min(100, (h.xp / h.nextXp) * 100))}%`;
-    this.elHeroHpTxt.textContent = `${Math.round(h.hp)}/${h.maxHp}`;
-    this.elHeroMpTxt.textContent = `${Math.round(h.mp)}/${h.maxMp}`;
-    if (this.elHeroResBar) this.elHeroResBar.style.width = `${Math.max(0, Math.min(100, h.resonanceMeter))}%`;
-    if (this.elHeroResTxt) this.elHeroResTxt.textContent = c.resonanceTimer > 0 ? '⚡ ACTIVE' : h.resonanceMeter >= 100 ? 'READY [R]' : `${Math.round(h.resonanceMeter)}%`;
+    const titleStr = `${c.name} · Rank ${h.rank} ${h.classKey}`;
+    if (titleStr !== this._lastHeroTitle) { this._lastHeroTitle = titleStr; this.elHeroTitle.textContent = titleStr; }
+    const metaStr = `Lv.${h.level} · ${h.gold}g · ${c.resonanceTimer > 0 ? '⚡ RESONANCE' : this.world.islandsById.get(c.currentIslandId)?.name || ''}`;
+    if (metaStr !== this._lastHeroMeta) { this._lastHeroMeta = metaStr; this.elHeroMeta.textContent = metaStr; }
+
+    const hpPct = `${Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100)) | 0}%`;
+    const mpPct = `${Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100)) | 0}%`;
+    const xpPct = `${Math.max(0, Math.min(100, (h.xp / h.nextXp) * 100)) | 0}%`;
+    const hpTxt = `${Math.round(h.hp)}/${h.maxHp}`;
+    const mpTxt = `${Math.round(h.mp)}/${h.maxMp}`;
+    if (this._lastHpTxt !== hpTxt) {
+      this._lastHpTxt = hpTxt;
+      this.elHeroHpBar.style.width = hpPct;
+      this.elHeroHpTxt.textContent = hpTxt;
+    }
+    if (this._lastMpTxt !== mpTxt) {
+      this._lastMpTxt = mpTxt;
+      this.elHeroMpBar.style.width = mpPct;
+      this.elHeroMpTxt.textContent = mpTxt;
+    }
+    if (this._lastXpPct !== xpPct) {
+      this._lastXpPct = xpPct;
+      this.elHeroXpBar.style.width = xpPct;
+    }
+    const resTxt = c.resonanceTimer > 0 ? '⚡ ACTIVE' : h.resonanceMeter >= 100 ? 'READY [R]' : `${Math.round(h.resonanceMeter)}%`;
+    if (this._lastResTxt !== resTxt) {
+      this._lastResTxt = resTxt;
+      if (this.elHeroResBar) this.elHeroResBar.style.width = `${Math.max(0, Math.min(100, h.resonanceMeter)) | 0}%`;
+      if (this.elHeroResTxt) this.elHeroResTxt.textContent = resTxt;
+    }
     if (this.btnAutoAdv) {
-      this.btnAutoAdv.textContent = h.autoAdventure ? '🤖 Auto: ON (T)' : '🤖 Auto: OFF (T)';
-      this.btnAutoAdv.classList.toggle('active', Boolean(h.autoAdventure));
+      const autoStr = h.autoAdventure ? '🤖 Auto: ON (T)' : '🤖 Auto: OFF (T)';
+      if (this._lastAutoStr !== autoStr) {
+        this._lastAutoStr = autoStr;
+        this.btnAutoAdv.textContent = autoStr;
+        this.btnAutoAdv.classList.toggle('active', Boolean(h.autoAdventure));
+      }
     }
 
-    // Skill hotbar
+    // Pooled Skill hotbar (build buttons once, update only on cooldown/name change!)
     const skills = h.getActiveSkills();
-    this.elSkillBar.replaceChildren();
-    skills.forEach((sk, i) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
+    if (!this._skillPool || this._skillPool.length !== skills.length) {
+      this._skillPool = [];
+      this.elSkillBar.replaceChildren();
+      for (let i = 0; i < skills.length; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'skill-slot';
+        const kSpan = document.createElement('span');
+        kSpan.className = 'skill-key';
+        kSpan.textContent = String(i + 1);
+        const nSpan = document.createElement('span');
+        nSpan.className = 'skill-name';
+        const mSpan = document.createElement('span');
+        mSpan.className = 'skill-mp';
+        btn.append(kSpan, nSpan, mSpan);
+        const idx = i;
+        btn.addEventListener('click', () => h.useSkill(idx));
+        this.elSkillBar.appendChild(btn);
+        this._skillPool.push({ btn, nSpan, mSpan, lastKey: '' });
+      }
+    }
+    for (let i = 0; i < skills.length; i++) {
+      const sk = skills[i];
       const cd = h.skillCooldowns[i];
-      btn.className = 'skill-slot' + (cd > 0 ? ' on-cd' : '');
-      const kSpan = document.createElement('span');
-      kSpan.className = 'skill-key';
-      kSpan.textContent = String(i + 1);
-      const nSpan = document.createElement('span');
-      nSpan.className = 'skill-name';
-      nSpan.textContent = cd > 0 ? `${cd.toFixed(1)}s` : sk.name;
-      const mSpan = document.createElement('span');
-      mSpan.className = 'skill-mp';
-      mSpan.textContent = `${sk.mp} MP`;
-      btn.append(kSpan, nSpan, mSpan);
-      btn.addEventListener('click', () => h.useSkill(i));
-      this.elSkillBar.appendChild(btn);
-    });
+      const label = cd > 0 ? `${cd.toFixed(1)}s` : sk.name;
+      const mpLabel = `${sk.mp} MP`;
+      const rowKey = `${label}|${mpLabel}|${cd > 0 ? 1 : 0}`;
+      const cell = this._skillPool[i];
+      if (cell.lastKey !== rowKey) {
+        cell.lastKey = rowKey;
+        cell.btn.className = cd > 0 ? 'skill-slot on-cd' : 'skill-slot';
+        cell.nSpan.textContent = label;
+        cell.mSpan.textContent = mpLabel;
+      }
+    }
 
-    // Quest Tracker + Step Progress + Compass
+    // Quest Tracker + Step Progress + Compass (dirty-checked)
     const q = h.activeQuestId ? this.systems.quests.getQuest(h.activeQuestId) : null;
     if (q) {
       const stepTxt = this.systems.questRunner ? this.systems.questRunner.getStepProgressText(q) : `${q.progress}/${q.targetCount}`;
-      this.elQuestTracker.textContent = `[${q.difficulty}] ${q.title} — ${stepTxt}`;
+      const qtStr = `[${q.difficulty}] ${q.title} — ${stepTxt}`;
+      if (this._lastQtStr !== qtStr) { this._lastQtStr = qtStr; this.elQuestTracker.textContent = qtStr; }
       const ang = Math.atan2(q.targetY - c.y, q.targetX - c.x);
       const dirs = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
       const dirLabel = dirs[Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
       const dist = Math.round(Math.hypot(q.targetX - c.x, q.targetY - c.y));
-      this.elCompass.textContent = `🧭 ${dirLabel} (${dist}m)`;
+      const cpStr = `🧭 ${dirLabel} (${dist}m)`;
+      if (this._lastCpStr !== cpStr) { this._lastCpStr = cpStr; this.elCompass.textContent = cpStr; }
     } else {
-      this.elQuestTracker.textContent = 'No active quest — press Q (Board) or T (Auto)';
-      this.elCompass.textContent = `Threat: ${Math.round(this.systems.invasions.threatLevel)}% (${this.systems.invasions.waveStage})`;
+      const qtStr = 'No active quest — press Q (Board) or T (Auto)';
+      if (this._lastQtStr !== qtStr) { this._lastQtStr = qtStr; this.elQuestTracker.textContent = qtStr; }
+      const cpStr = `Threat: ${Math.round(this.systems.invasions.threatLevel)}% (${this.systems.invasions.waveStage})`;
+      if (this._lastCpStr !== cpStr) { this._lastCpStr = cpStr; this.elCompass.textContent = cpStr; }
     }
   }
 
@@ -933,7 +1080,7 @@ export class GameHUD extends UIController {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = q.assignedToHero ? 'secondary-btn' : 'primary-btn';
-        btn.textContent = q.assignedToHero ? (q.progress >= q.targetCount ? 'Turn In' : 'Active') : 'Accept';
+        btn.textContent = q.assignedToHero ? (q.progress >= q.targetCount ? 'Turn In' : 'Active') : (q.status === 'Posted' ? 'Accept' : 'Taken');
         btn.disabled = q.status !== 'Posted' && !(q.assignedToHero && q.progress >= q.targetCount);
         btn.addEventListener('click', () => {
           if (q.status === 'Posted') {
@@ -1261,6 +1408,22 @@ export class GameHUD extends UIController {
     this._openModal('Settings, Audio Mixer & Feature Toggles', (root) => {
       const list = document.createElement('div');
       list.className = 'modal-list';
+
+      const renRow = document.createElement('label');
+      renRow.className = 'modal-row';
+      const rLbl = document.createElement('span');
+      rLbl.textContent = 'Render Engine (3D Anime WebGL / 2D Canvas)';
+      const rSel = document.createElement('select');
+      [['3d', '3D WebGL (Default)'], ['2d', '2D Canvas (?renderer=2d)']].forEach(([val, txt]) => {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = txt;
+        if ((this.renderer?.is3D ? '3d' : '2d') === val) opt.selected = true;
+        rSel.appendChild(opt);
+      });
+      rSel.addEventListener('change', () => window.setSeptalisRendererMode?.(rSel.value));
+      renRow.append(rLbl, rSel);
+      list.appendChild(renRow);
 
       const audio = this.systems.audio;
       if (audio) {

@@ -3,6 +3,7 @@
 import { SPECIES, TRAITS, TRAIT_KEYS } from './data.js';
 
 let nextCharId = 1;
+const _ptScratch = { x: 0, y: 0 };
 
 const MOOD_LABELS = {
   Frightened: 'Frightened',
@@ -137,6 +138,9 @@ export class Character {
     this._heroGreeted = false;
     this._workFxTimer = 0;
     this.bonds = new Map();
+    this.simTier = 0;
+    this._lastSimAt = 0;
+    this._tierDecisionAccum = rng() * 1.5;
   }
 
   get baseSpeed() {
@@ -628,14 +632,66 @@ export class Character {
     this.setIcon('clash', 2.5);
   }
 
-  // Movement & State Execution (called every 20 Hz tick)
+  // Lightweight abstract update every ~6s for Tier 3 off-screen far agents (continuous schedule + teleport along path)
+  updateAbstract(elapsedSec, world) {
+    this._lastSimAt = world.time;
+    this.updateNeeds(elapsedSec, world.sun);
+    if (this.adv && world.guilds) {
+      world.guilds.tickAdventurer(this, elapsedSec, world);
+    }
+    if (this.knockedOutTimer > 0) {
+      this.knockedOutTimer = Math.max(0, this.knockedOutTimer - elapsedSec);
+      if (this.knockedOutTimer <= 0) {
+        this.state = 'Idle';
+        this.goal = 'Rest';
+        if (this.adv) this.adv.hp = this.adv.maxHp;
+      }
+      return;
+    }
+    if (this.state === 'Sailing') return;
+    if (this.state === 'Walking' || this.state === 'Fleeing') {
+      const dx = this.targetX - this.x;
+      const dy = this.targetY - this.y;
+      const dist = Math.hypot(dx, dy);
+      const step = this.baseSpeed * elapsedSec;
+      if (dist <= step + 8) {
+        this.x = this.targetX;
+        this.y = this.targetY;
+        this.isMoving = false;
+        if (this.travelTargetIslandId && this.waitingDock) {
+          this.state = 'WaitingForBoat';
+          this.waitBoatTimer = 0;
+          world.requestBoatFor(this);
+        } else {
+          this.state = 'Doing';
+        }
+      } else {
+        this.x += (dx / dist) * step;
+        this.y += (dy / dist) * step;
+      }
+      this.prevX = this.x;
+      this.prevY = this.y;
+    } else if (this.state === 'Doing') {
+      this.actionTimer -= elapsedSec;
+      if (this.actionTimer <= 0) {
+        this.state = 'Idle';
+      }
+    }
+    if (world.time >= this.commitUntil) {
+      this.decide(world);
+    }
+  }
+
+  // Movement & State Execution (called every tick for Tier 0/1, 10 Hz straight-line for Tier 2)
   updateTick(dt, world) {
+    this._lastSimAt = world.time;
+    const isTier2 = this.simTier >= 2;
     this.prevX = this.x;
     this.prevY = this.y;
 
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.resonanceTimer > 0) this.resonanceTimer = Math.max(0, this.resonanceTimer - dt);
-    if (this.animTimer > 0) {
+    if (!isTier2 && this.animTimer > 0) {
       this.animTimer = Math.max(0, this.animTimer - dt);
       if (this.animTimer <= 0) this.animState = 'idle';
     }
@@ -738,20 +794,22 @@ export class Character {
         }
       } else {
         this.isMoving = true;
-        this.walkPhase += dt * 9;
-        if (Math.abs(dx) > 0.5) this.facing = dx >= 0 ? 1 : -1;
+        if (!isTier2) {
+          this.walkPhase += dt * 9;
+          if (Math.abs(dx) > 0.5) this.facing = dx >= 0 ? 1 : -1;
+        }
         const spd = this.baseSpeed;
         const step = Math.min(dist, spd * dt);
         let nx = this.x + (dx / dist) * step;
         let ny = this.y + (dy / dist) * step;
 
-        // Keep on island unless walking onto a dock tip
-        if (!this.travelTargetIslandId) {
+        // Clamp strictly for visible / near characters; Tier 2 walks clean straight lines inside POI bounds
+        if (!isTier2 && !this.travelTargetIslandId) {
           const isl = world.islandsById.get(this.currentIslandId);
           if (isl) {
-            const clamped = isl.clampPoint(nx, ny, 22);
-            nx = clamped.x;
-            ny = clamped.y;
+            isl.clampPoint(nx, ny, 22, _ptScratch);
+            nx = _ptScratch.x;
+            ny = _ptScratch.y;
           }
         }
         this.x = nx;
@@ -760,37 +818,39 @@ export class Character {
     } else if (this.state === 'Doing') {
       this.isMoving = false;
       this.actionTimer -= dt;
-      // Assign vivid visible work/life animations + ambient spatial sounds near camera
-      if (this.animTimer <= 0) {
-        if (this.goal === 'Rest') this.animState = 'sleep';
-        else if (this.goal === 'Eat') this.animState = 'eat';
-        else if (this.goal === 'Socialize' || this.goal === 'Trade' || this.goal === 'DiscussBoard') this.animState = 'talk';
-        else if (this.goal === 'Festival') this.animState = 'emote_cheer';
-        else if (this.goal === 'Work') {
-          this.animState = this.role === 'Artisan' || this.role === 'Smith'
-            ? (this.species === 'Dwarf' ? 'craft' : this.species === 'Merfolk' ? 'fish' : 'craft')
-            : this.role === 'Trader'
-            ? 'talk'
-            : this.role === 'Guard'
-            ? 'attack1'
-            : this.species === 'Merfolk'
-            ? 'fish'
-            : 'gather';
-        } else {
-          this.animState = 'sit';
+      // Assign visible animations & spatial SFX ONLY for Tier 0/1 (skip off-screen Tier 2/3)
+      if (!isTier2) {
+        if (this.animTimer <= 0) {
+          if (this.goal === 'Rest') this.animState = 'sleep';
+          else if (this.goal === 'Eat') this.animState = 'eat';
+          else if (this.goal === 'Socialize' || this.goal === 'Trade' || this.goal === 'DiscussBoard') this.animState = 'talk';
+          else if (this.goal === 'Festival') this.animState = 'emote_cheer';
+          else if (this.goal === 'Work') {
+            this.animState = this.role === 'Artisan' || this.role === 'Smith'
+              ? (this.species === 'Dwarf' ? 'craft' : this.species === 'Merfolk' ? 'fish' : 'craft')
+              : this.role === 'Trader'
+              ? 'talk'
+              : this.role === 'Guard'
+              ? 'attack1'
+              : this.species === 'Merfolk'
+              ? 'fish'
+              : 'gather';
+          } else {
+            this.animState = 'sit';
+          }
         }
-      }
-      this._workFxTimer -= dt;
-      if (this._workFxTimer <= 0 && world.audio) {
-        this._workFxTimer = 3.2 + Math.random() * 2.5;
-        if (this.animState === 'craft') world.audio.playSpatial('anvil_hammer', this.x, this.y, world, { gain: 0.35 });
-        else if (this.animState === 'fish') world.audio.playSpatial('fishing_splash', this.x, this.y, world, { gain: 0.25 });
+        this._workFxTimer -= dt;
+        if (this._workFxTimer <= 0 && world.audio && this.simTier === 0) {
+          this._workFxTimer = 3.2 + Math.random() * 2.5;
+          if (this.animState === 'craft') world.audio.playSpatial('anvil_hammer', this.x, this.y, world, { gain: 0.35 });
+          else if (this.animState === 'fish') world.audio.playSpatial('fishing_splash', this.x, this.y, world, { gain: 0.25 });
+        }
       }
       if (this.actionTimer <= 0) {
         this.state = 'Idle';
         this.animState = 'idle';
       }
-    } else if (this.animTimer <= 0) {
+    } else if (!isTier2 && this.animTimer <= 0) {
       this.animState = this.state === 'Sailing' ? 'sailing' : this.isMoving ? 'walk' : 'idle';
     }
   }

@@ -72,10 +72,10 @@ export function generateCharacterRecipe(entity, world = null) {
   const pal = ART_PALETTES[artSpecies];
   const props = SPECIES_PROPORTIONS[artSpecies] || SPECIES_PROPORTIONS.Human;
 
-  // Bucket non-hero NPCs into 3 visual variations per species+role so sprites share atlas sheets cleanly (< 40 MB)
+  // Bucket non-hero NPCs into 2 visual variations per species+role (~55-62 total unique recipes across 170+ souls)
   const idSeed = (entity.isPlayerHero || resolvedRole === 'Ruler' || artSpecies === 'DemonKing')
     ? (entity.id || 1)
-    : ((entity.id || 1) % 3);
+    : ((entity.id || 1) % 2);
   const rng = mulberry32((idSeed + 1) * 7919 + artSpecies.charCodeAt(0) * 193);
 
   const hairPool = HAIR_STYLES_BY_SPECIES[artSpecies] || HAIR_STYLES_BY_SPECIES.Human;

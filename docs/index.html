@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The World of Septalis - Living Fantasy World in Browser</title>
+  <meta name="description" content="Explore a free autonomous anime-fantasy world simulation in your browser: nine islands, day/night sun cycle, AI citizens, guilds, quests and 3D/2D modes." />
+  <meta name="theme-color" content="#081022" />
+  <link rel="canonical" href="https://TejasTechluxverse7.github.io/septalis-living-world/" />
+
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/favicon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/favicon-192.png" />
+
+  <meta property="og:title" content="The World of Septalis - Free Living Fantasy World Simulation" />
+  <meta property="og:description" content="Watch nearly 200 autonomous fantasy souls live, trade, fight and sail across nine islands, or play as a summoned hero in WebGL 3D and Canvas 2D." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://TejasTechluxverse7.github.io/septalis-living-world/" />
+  <meta property="og:image" content="https://TejasTechluxverse7.github.io/septalis-living-world/assets/og-image.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="The World of Septalis - Living Fantasy World Simulation" />
+  <meta name="twitter:description" content="Free open-source browser living world simulation with nine islands, Utility AI souls, guilds, combat and dual 3D/2D renderers." />
+  <meta name="twitter:image" content="https://TejasTechluxverse7.github.io/septalis-living-world/assets/og-image.jpg" />
+
+  <link rel="stylesheet" href="./style.css" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoGame",
+    "name": "The World of Septalis",
+    "description": "A free, open-source, browser-based autonomous anime-fantasy world simulation where AI-driven characters live, trade, fight and sail between nine islands beneath a dynamic sun cycle, with switchable 3D WebGL and 2D Canvas modes.",
+    "genre": ["Simulation", "Sandbox", "Action RPG"],
+    "gamePlatform": "Web browser",
+    "applicationCategory": "Game",
+    "operatingSystem": "Any",
+    "url": "https://TejasTechluxverse7.github.io/septalis-living-world/",
+    "image": "https://TejasTechluxverse7.github.io/septalis-living-world/assets/og-image.jpg",
+    "author": {
+      "@type": "Person",
+      "name": "TejasTechluxverse7"
+    },
+    "license": "https://github.com/TejasTechluxverse7/septalis-living-world/blob/main/LICENSE",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD",
+      "availability": "https://schema.org/InStock"
+    }
+  }
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Do I need to install anything to play The World of Septalis?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No installation is required. Click Play Now to open the live browser build immediately in 3D WebGL or switch anytime to Canvas 2D. For local offline play, run a quick static HTTP server via start.bat or python -m http.server 8080."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How much data does the playable simulator load?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "This landing page keeps heavy gameplay scripts off the front page. Clicking Play Now loads the vanilla JavaScript simulation plus locally vendored three.js (~1.4 MB raw scripts and textures baked at runtime, keeping 2D baked sprite memory under 40 MB)."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I just watch the simulation without fighting?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Start in God Mode (or press Tab anytime) to pan across all nine islands, scrub the sun cycle, inspect any resident's thought bubble, or enable Auto-Adventure (T) so your summoned hero runs quests on their own."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why is a local HTTP server required when running downloaded files?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Modern browsers block ES module imports when opening HTML directly via file://. Running start.bat on Windows or python -m http.server 8080 serves modules safely over localhost."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <img src="./assets/favicon-32.png" alt="The World of Septalis sun emblem icon" width="28" height="28" />
+        <span>The World of Septalis</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#play">Play</a>
+        <a href="#trailer">Trailer</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#features">Features</a>
+        <a href="#how-it-works">Architecture</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/TejasTechluxverse7/septalis-living-world">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section id="play" class="hero">
+      <div class="container">
+        <span class="hero-badge">Open-Source MIT · Dual 3D WebGL + 2D Canvas · Zero Build Step</span>
+        <h1>The World of Septalis</h1>
+        <p class="hero-lead">
+          A free, browser-based autonomous anime-fantasy world simulation where AI-driven citizens, adventurers, kings, and monsters live, trade, fight, and sail across nine islands under a real-time sun cycle.
+        </p>
+        <div class="hero-actions">
+          <a class="btn-primary" href="./play/">▶ Play Now in 3D WebGL</a>
+          <a class="btn-secondary" href="./play/?renderer=2d">🖼 Play Canvas 2D Mode</a>
+          <a class="btn-secondary" href="https://github.com/TejasTechluxverse7/septalis-living-world">⭐ View on GitHub</a>
+        </div>
+        <p class="play-note">
+          Lightweight landing page: the game itself launches separately at <code>/play/</code> (~1.4 MB vanilla JS &amp; vendored <code>three.js</code> scripts; islands, portraits, and WebAudio sounds are synthesized live with under 40 MB runtime sprite memory).
+        </p>
+        <div class="hero-media">
+          <img
+            src="./assets/shot-01-overview.webp"
+            alt="Overview of The World of Septalis showing nine procedural islands, ocean waves, sailing ships, and live minimap"
+            width="1280"
+            height="720"
+            fetchpriority="high"
+          />
+        </div>
+      </div>
+    </section>
+
+    <section id="trailer">
+      <div class="container">
+        <h2>Trailer &amp; World Preview</h2>
+        <p class="section-intro">
+          See the 13-beat voiced opening tour, Concordia markets, day-to-night lighting shifts, and player action combat in motion.
+        </p>
+        <div class="video-wrap">
+          <video controls preload="none" poster="./assets/trailer-thumb.jpg" width="1280" height="720">
+            <source src="./assets/demo.mp4" type="video/mp4" />
+            Your browser cannot play embedded MP4 video directly here — watch on YouTube or launch the live interactive simulator above.
+          </video>
+          <p class="play-note" style="margin-top: 0.9rem; margin-bottom: 0;">
+            YouTube Trailer Link: <a href="https://www.youtube.com/watch?v=YOUR_YOUTUBE_VIDEO_ID">Watch on YouTube (`YOUR_YOUTUBE_VIDEO_ID` placeholder)</a> ·
+            <a href="./play/">Or try the live world directly right now</a>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <div class="container">
+        <h2>Screenshots</h2>
+        <p class="section-intro">
+          Every island, bust portrait, monster, and spell arc is rendered procedurally in real time—with zero external sprite files required.
+        </p>
+
+        <figure style="margin-bottom: 1.25rem;">
+          <img
+            src="./assets/daynight-strip.webp"
+            alt="Four-panel sun cycle comparison over Concordia showing Dawn god rays, High Noon, Golden Dusk, and lamp-lit Night"
+            width="1280"
+            height="360"
+            loading="lazy"
+          />
+          <figcaption>Real-time 240-second Sun Cycle driving dawn/dusk god rays, long shadows, glowing town windows, and nocturnal monsters.</figcaption>
+        </figure>
+
+        <div class="grid-2">
+          <figure>
+            <img
+              src="./assets/shot-02-concordia.webp"
+              alt="Concordia City of Harmony rendered in 3D WebGL alongside the 256px Character Inspector portrait and thought bubble"
+              width="1280"
+              height="720"
+              loading="lazy"
+            />
+            <figcaption>Concordia Sanctuary in stylized 3D WebGL alongside the live 256px bust portrait inspector and inner monologue.</figcaption>
+          </figure>
+          <figure>
+            <img
+              src="./assets/shot-05-follow.webp"
+              alt="Third-person follow view tracking summoned hero Ren Aoyama during Auto-Adventure questing in Concordia"
+              width="1280"
+              height="720"
+              loading="lazy"
+            />
+            <figcaption>Third-person Follow Mode &amp; Auto-Adventure AI (`T`) watching your hero harvest, socialize, and clear contracts.</figcaption>
+          </figure>
+          <figure>
+            <img
+              src="./assets/shot-06-guild.webp"
+              alt="Guild Quest Board listing procedural world-state contracts, ranks F through S, and gold/XP rewards"
+              width="1280"
+              height="720"
+              loading="lazy"
+            />
+            <figcaption>World-state Guild Quest Board (`Q`) shared equally by autonomous adventurer parties and the player hero.</figcaption>
+          </figure>
+          <figure>
+            <img
+              src="./assets/shot-07-wyvern.webp"
+              alt="Action combat in Concordia during a Wyvern Raid with crimson slash arcs, goblin telegraphs, and floating damage"
+              width="1280"
+              height="720"
+              loading="lazy"
+            />
+            <figcaption>Live action combat during a Wyvern Raid with telegraph rings (`!`), 3-hit slash arcs, and pooled damage popups.</figcaption>
+          </figure>
+          <figure>
+            <img
+              src="./assets/shot-08-combat-3d.webp"
+              alt="3D Player Mode third-person chase camera fighting Goblin Raiders with the F2 WebGL Performance Profiler visible"
+              width="1280"
+              height="720"
+              loading="lazy"
+            />
+            <figcaption>Player Mode chase camera in 3D WebGL with `F2` live telemetry, draw-call monitoring, and quality ladder scaling.</figcaption>
+          </figure>
+          <figure>
+            <img
+              src="./assets/demon-king.webp"
+              alt="Demon King Malakor 512px cel-shaded cut-in card and emotional expression bust portraits"
+              width="1280"
+              height="720"
+              loading="lazy"
+            />
+            <figcaption>Demon King Malakor (`512px` cut-in card) and multi-expression portrait pipeline across all eight species.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <h2>Core Features</h2>
+        <p class="section-intro">
+          Built as a reactive agent-based simulation first, then layered with kingdoms, guilds, story episodes, and dual renderers.
+        </p>
+        <div class="grid-3">
+          <article class="card">
+            <h3>Nine Living Islands</h3>
+            <ul>
+              <li>Valoria, Sylvanis, Grom'gar, Wildwood, Feybloom, Stonehammer, Coralcrest, Abyssal Reach &amp; Concordia</li>
+              <li>Waypoint sea routes with merchant, passenger &amp; raider vessels</li>
+              <li>Automatic night glow windows, lamps, mushrooms &amp; magma</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>Utility AI Citizens</h3>
+            <ul>
+              <li>~187 souls with procedural names, traits &amp; 5 needs</li>
+              <li>Autonomous migration to Concordia &amp; inter-species friendships</li>
+              <li>Live Character Inspector translating AI scores into thoughts</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>Kingdoms &amp; Guilds</h3>
+            <ul>
+              <li>Autonomous rulers manage treasury, security, alliances &amp; aid</li>
+              <li>Rank `F` to `S` Guild Halls, exams &amp; `2–4` hero AI parties</li>
+              <li>11 world-state quest types with gold beacons &amp; nodes</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>Action RPG &amp; Resonance</h3>
+            <ul>
+              <li>Press `Tab` anytime to switch God Mode and Player Mode</li>
+              <li>6 classes, 3-hit combos, `0.2s` guard parries, dodging &amp; skill trees</li>
+              <li>Charge Resonance (`R`), cook tavern meals &amp; raid 5–8 room dungeons</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>Voiced Opening &amp; Synth Audio</h3>
+            <ul>
+              <li>13-beat camera-guided opening tour with 16 cast voice profiles</li>
+              <li>Web Speech API voices with timed `15 chars/sec` fallback subtitles</li>
+              <li>Zero-file spatial WebAudio SFX &amp; adaptive biome music</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>Dual 3D &amp; 2D Engines</h3>
+            <ul>
+              <li>Default Three.js r183 toon 3D engine + live Canvas 2D toggle</li>
+              <li>4-tier simulation LOD (`Tier 0–3`) at fixed 20 Hz tick</li>
+              <li>`< 40 MB` baked sprite budget &amp; Level `1–4` Quality Auto-Scaler</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="how-it-works">
+      <div class="container">
+        <h2>How It Works</h2>
+        <p class="section-intro">
+          Clean modular JavaScript architecture separates simulation rules (`World`, `CharacterAI`, `Combat`, `Kingdom`) from rendering (`Renderer3D` and 2D `Renderer`).
+        </p>
+        <div class="grid-2">
+          <div class="card">
+            <h3>One-Way Sim → View Pipeline</h3>
+            <p>
+              Simulation runs at a fixed `20 Hz` tick (`SIM_STEP = 1/20`) and never imports `three` or touches `<canvas>` state. Both renderers read interpolated agent transforms cleanly through `RendererBridge` (3D) or direct viewport culling (2D).
+            </p>
+          </div>
+          <div class="card">
+            <h3>Bake Once, Draw Cheaply</h3>
+            <p>
+              Character silhouettes, faces, islands, and combat damage popups bake into capped LRU atlases (`< 40 MB` in 2D; `~24 MB` VRAM estimate in 3D), while spatial hashes and `Tier 0–3` agent scheduling keep offscreen islands fast.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="container">
+        <h2>Frequently Asked Questions</h2>
+        <div class="faq-list">
+          <article class="faq-item">
+            <h3>Do I need to install anything to play The World of Septalis?</h3>
+            <p>No installation is required. Click Play Now to open the live browser build immediately in 3D WebGL or switch anytime to Canvas 2D. For local offline play, run a quick static HTTP server via <code>start.bat</code> or <code>python -m http.server 8080</code>.</p>
+          </article>
+          <article class="faq-item">
+            <h3>How much data does the playable simulator load?</h3>
+            <p>This landing page keeps heavy gameplay scripts off the front page. Clicking Play Now loads the vanilla JavaScript simulation plus locally vendored <code>three.js</code> (~1.4 MB raw scripts and textures baked at runtime, keeping 2D baked sprite memory under 40 MB).</p>
+          </article>
+          <article class="faq-item">
+            <h3>Can I just watch the simulation without fighting?</h3>
+            <p>Yes. Start in God Mode (or press <code>Tab</code> anytime) to pan across all nine islands, scrub the sun cycle, inspect any resident's thought bubble, or enable Auto-Adventure (<code>T</code>) so your summoned hero runs quests on their own.</p>
+          </article>
+          <article class="faq-item">
+            <h3>Why is a local HTTP server required when running downloaded files?</h3>
+            <p>Modern browsers block ES module imports when opening HTML directly via <code>file://</code>. Running <code>start.bat</code> on Windows or <code>python -m http.server 8080</code> serves modules safely over localhost.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="run-locally">
+      <div class="container">
+        <h2>Run Locally in 30 Seconds</h2>
+        <p class="section-intro">No bundler, no <code>npm install</code>, and no external CDN scripts.</p>
+        <pre><code>git clone https://github.com/TejasTechluxverse7/septalis-living-world.git
+cd septalis-living-world
+python -m http.server 8080
+# Open http://localhost:8080/  (or ?renderer=2d for Canvas 2D)</code></pre>
+      </div>
+    </section>
+
+    <section id="community">
+      <div class="container">
+        <h2>Open-Source Community</h2>
+        <p class="section-intro">
+          Explore the codebase, file bug reports, propose new islands or quests, or fork your own GitHub Pages copy.
+        </p>
+        <div class="hero-actions" style="justify-content: flex-start; margin-bottom: 0;">
+          <a class="btn-primary" href="https://github.com/TejasTechluxverse7/septalis-living-world">GitHub Repository</a>
+          <a class="btn-secondary" href="https://github.com/TejasTechluxverse7/septalis-living-world/discussions">Discussions</a>
+          <a class="btn-secondary" href="https://github.com/TejasTechluxverse7/septalis-living-world/issues">Report an Issue</a>
+          <a class="btn-secondary" href="https://discord.gg/YOUR_DISCORD_INVITE">Discord (`YOUR_DISCORD_INVITE`)</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <div>
+        <strong>The World of Septalis</strong> · MIT License · Zero-build vanilla JS + vendored Three.js
+      </div>
+      <div class="footer-links">
+        <a href="./play/">Play Simulator</a>
+        <a href="https://github.com/TejasTechluxverse7/septalis-living-world">GitHub</a>
+        <a href="https://github.com/TejasTechluxverse7/septalis-living-world/blob/main/LICENSE">License (MIT)</a>
+        <a href="https://github.com/TejasTechluxverse7/septalis-living-world/blob/main/CREDITS.md">Credits</a>
+        <a href="https://github.com/TejasTechluxverse7/septalis-living-world/blob/main/CONTRIBUTING.md">Contributing</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

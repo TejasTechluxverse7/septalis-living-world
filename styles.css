@@ -1,6 +1,6 @@
 :root {
-  --bg-glass: rgba(19, 25, 48, 0.80);
-  --bg-glass-strong: rgba(19, 25, 48, 0.92);
+  --bg-glass: rgba(15, 21, 42, 0.90);
+  --bg-glass-strong: rgba(15, 21, 42, 0.95);
   --border-glass: rgba(255, 242, 210, 0.24);
   --text-main: #fffaf0;
   --text-muted: #b8c2d9;
@@ -39,11 +39,9 @@ html, body, #app {
 
 .glass-panel {
   background: var(--bg-glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-glass);
   border-radius: var(--radius);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 /* Progressive Bake Loading Overlay */
@@ -1386,6 +1384,28 @@ select {
 }
 
 /* Title Screen */
+.world-fade-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  background: #060916;
+  opacity: 0;
+}
+.perf-overlay {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 74;
+  width: 390px;
+  max-width: 92vw;
+  padding: 10px 12px;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+}
+.perf-overlay.open { display: flex; }
 .title-screen {
   position: fixed;
   inset: 0;

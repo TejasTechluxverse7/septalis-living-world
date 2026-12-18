@@ -91,7 +91,10 @@ export class Boat {
   update(dt, world) {
     if (this.state === 'Arrived') return;
 
-    this.bobPhase += dt * 3.2;
+    const vb = world.viewBounds;
+    const onScreen = !vb || (this.x >= vb.l && this.x <= vb.r && this.y >= vb.t && this.y <= vb.b);
+    if (onScreen) this.bobPhase += dt * 3.2;
+
     const target = this.path[this.waypointIdx];
     if (!target) {
       this.state = 'Arrived';
@@ -113,11 +116,15 @@ export class Boat {
       }
     } else {
       const desiredAngle = Math.atan2(dy, dx);
-      // Smooth angular interpolation
-      let diff = desiredAngle - this.angle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      this.angle += diff * Math.min(1, dt * 6);
+      if (onScreen) {
+        let diff = desiredAngle - this.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.angle += diff * Math.min(1, dt * 6);
+      } else {
+        // Off-screen boat simulated cheaply as point moving along route polyline
+        this.angle = desiredAngle;
+      }
 
       const moveDist = Math.min(dist, this.speed * dt);
       this.x += (dx / dist) * moveDist;
@@ -132,25 +139,27 @@ export class Boat {
       p.y = this.y + Math.cos(this.angle) * offset;
     }
 
-    // Emit boat wake particles behind stern
-    this.wakeCooldown -= dt;
-    if (this.wakeCooldown <= 0) {
-      this.wakeCooldown = 0.14;
-      const sternX = this.x - Math.cos(this.angle) * 18;
-      const sternY = this.y - Math.sin(this.angle) * 18;
-      const col = this.kind === 'abyssal' ? '#f97316' : '#e0f2fe';
-      world.particles.emit(
-        sternX + (Math.random() - 0.5) * 4,
-        sternY + (Math.random() - 0.5) * 4,
-        -Math.cos(this.angle) * 8,
-        -Math.sin(this.angle) * 8,
-        1.1,
-        3,
-        9,
-        col,
-        0.45,
-        2
-      );
+    // Emit boat wake particles ONLY when boat is inside viewport
+    if (onScreen) {
+      this.wakeCooldown -= dt;
+      if (this.wakeCooldown <= 0) {
+        this.wakeCooldown = 0.14;
+        const sternX = this.x - Math.cos(this.angle) * 18;
+        const sternY = this.y - Math.sin(this.angle) * 18;
+        const col = this.kind === 'abyssal' ? '#f97316' : '#e0f2fe';
+        world.particles.emit(
+          sternX + (Math.random() - 0.5) * 4,
+          sternY + (Math.random() - 0.5) * 4,
+          -Math.cos(this.angle) * 8,
+          -Math.sin(this.angle) * 8,
+          1.1,
+          3,
+          9,
+          col,
+          0.45,
+          2
+        );
+      }
     }
   }
 }

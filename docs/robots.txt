@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://TejasTechluxverse7.github.io/septalis-living-world/sitemap.xml

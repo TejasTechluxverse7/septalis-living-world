@@ -4,11 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>The World of Septalis — Autonomous Living World Simulation</title>
+  <meta name="description" content="Explore The World of Septalis: a free, browser-based autonomous anime-fantasy world simulation with nine islands, dynamic day/night cycles, guilds, quests, and 3D/2D modes." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta property="og:title" content="The World of Septalis — Autonomous Living World Simulation" />
+  <meta property="og:description" content="Watch AI-driven villagers, heroes, and monsters live across nine islands or switch to Player Mode in your browser." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='32' cy='32' r='16' fill='%23fde047'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23fbbf24' stroke-width='3' stroke-dasharray='6 6'/%3E%3C/svg%3E" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div id="app">
     <canvas id="world-canvas" aria-label="The World of Septalis simulation canvas"></canvas>
+    <div id="world-fade-scrim" class="world-fade-scrim"></div>
 
     <!-- Loading Progress Overlay while islands & anime sprite atlases bake across frames -->
     <div id="loading-overlay" class="loading-overlay">
@@ -57,14 +72,17 @@
             <option value="">Free Camera</option>
           </select>
         </label>
-        <label class="quality-wrap" title="Render Quality">
+        <label class="quality-wrap" title="Render Quality Ladder (Auto L4..L1 or Manual Lock)">
           <span>Quality</span>
           <select id="quality-select">
-            <option value="auto" selected>Auto</option>
-            <option value="high">High</option>
-            <option value="low">Low</option>
+            <option value="auto" selected>Auto (L4→L1)</option>
+            <option value="4">Level 4 (High)</option>
+            <option value="3">Level 3 (No Bloom)</option>
+            <option value="2">Level 2 (Balanced)</option>
+            <option value="1">Level 1 (Fast)</option>
           </select>
         </label>
+        <button type="button" id="btn-renderer-toggle" class="ctrl-btn" title="Switch 3D WebGL / 2D Canvas Engine (?renderer=2d)">🧊 3D</button>
         <div id="world-stats" class="stats-pill">168 Souls · 60 FPS</div>
         <button type="button" id="btn-party-portrait" class="ctrl-btn" title="Party Group Shot">📸 Party</button>
         <button type="button" id="btn-narrate-world" class="ctrl-btn" title="Hear Voice Guide About the World &amp; Races">🌍 Narrate</button>
@@ -98,6 +116,12 @@
     <div id="quest-toast" class="quest-toast">Objective Updated</div>
     <div id="voice-subtitle" class="voice-subtitle">🎙 Speaking...</div>
     <button type="button" id="audio-unlock-pill" class="audio-unlock-pill">🔊 Click anywhere or click here to enable Sound &amp; Voice</button>
+
+    <!-- F2 WebGL Performance Overlay -->
+    <aside id="perf-overlay" class="perf-overlay glass-panel" aria-label="Performance Profiler">
+      <div class="debug-head"><strong>📊 Septalis WebGL Perf (F2)</strong></div>
+      <pre id="perf-body" class="debug-body"></pre>
+    </aside>
 
     <!-- F3 Debug Diagnostics Overlay -->
     <aside id="debug-overlay" class="debug-overlay glass-panel" aria-label="Debug Diagnostics">

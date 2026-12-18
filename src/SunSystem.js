@@ -33,7 +33,10 @@ export class SunSystem {
     this.t = 0.38; // Start in bright mid-morning
     this.day = 1;
     this.reverse = false;
-    this._tint = { r: 255, g: 255, b: 255, a: 0 };
+    this._tint = { r: 255, g: 255, b: 255, a: 0, css: 'rgba(255,255,255,0)', warmCss: 'rgba(255,168,92,0)', warmAlpha: 0 };
+    this._cachedBucket = -1;
+    this._shadowVec = { dx: 0.3, dy: 0.2, alpha: 0 };
+    this._shadowBucket = -1;
   }
 
   update(dt) {
@@ -101,18 +104,31 @@ export class SunSystem {
     return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
   }
 
-  // Interpolates multiply color overlay for ambient lighting
+  // Interpolates multiply color overlay for ambient lighting (cached per 1/60 of a day)
   getAmbientTint() {
-    const t = this.t;
+    const bucket = (this.t * 60) | 0;
+    if (bucket === this._cachedBucket) return this._tint;
+    this._cachedBucket = bucket;
+
+    const t = bucket / 60;
     for (let i = 0; i < LIGHT_KEYS.length - 1; i++) {
       const k0 = LIGHT_KEYS[i];
       const k1 = LIGHT_KEYS[i + 1];
       if (t >= k0.t && t <= k1.t) {
         const f = (t - k0.t) / (k1.t - k0.t || 1);
-        this._tint.r = (lerp(k0.r, k1.r, f)) | 0;
-        this._tint.g = (lerp(k0.g, k1.g, f)) | 0;
-        this._tint.b = (lerp(k0.b, k1.b, f)) | 0;
-        this._tint.a = lerp(k0.a, k1.a, f);
+        const r = lerp(k0.r, k1.r, f) | 0;
+        const g = lerp(k0.g, k1.g, f) | 0;
+        const b = lerp(k0.b, k1.b, f) | 0;
+        const a = lerp(k0.a, k1.a, f);
+        this._tint.r = r;
+        this._tint.g = g;
+        this._tint.b = b;
+        this._tint.a = a;
+        this._tint.css = `rgba(${r},${g},${b},${a.toFixed(3)})`;
+        const dl = smoothstep(-0.15, 0.25, Math.sin(t * Math.PI * 2 - Math.PI * 0.5));
+        const warmA = dl >= 0.2 && dl <= 0.78 ? clamp01(1 - Math.abs(dl - 0.5) * 2.4) * 0.28 : 0;
+        this._tint.warmAlpha = warmA;
+        this._tint.warmCss = warmA > 0.02 ? `rgba(255,168,92,${warmA.toFixed(3)})` : '';
         return this._tint;
       }
     }
@@ -121,19 +137,21 @@ export class SunSystem {
 
   // Shadow direction vector & length multiplier based on sun position
   getShadowVector() {
+    const bucket = (this.t * 120) | 0;
+    if (bucket === this._shadowBucket) return this._shadowVec;
+    this._shadowBucket = bucket;
     const h = this.height;
     if (h <= -0.05) {
-      return { dx: 0.3, dy: 0.2, alpha: 0 };
+      this._shadowVec.dx = 0.3;
+      this._shadowVec.dy = 0.2;
+      this._shadowVec.alpha = 0;
+      return this._shadowVec;
     }
-    // Sun moves East (+x at sunrise) -> Overhead -> West (-x at sunset)
-    // Wait: let's sweep sun Left-to-Right visually: at sunrise cos(angle) is +1 or we invert X so East=right, sunrise=right, sunset=left or left-to-right!
-    // Let's make sun sweep Left (East/Dawn) -> Center (Noon) -> Right (West/Dusk) across the sky:
-    // At t=0.25 (sunrise), sunX = -1; at t=0.5 (noon), sunX = 0; at t=0.75 (sunset), sunX = +1.
     const sunHoriz = -Math.cos(this.angle); // -1 at dawn, 0 at noon, +1 at dusk
     const stretch = lerp(1.9, 0.45, clamp01(h));
-    const dx = -sunHoriz * stretch; // Shadow falls opposite the sun
-    const dy = 0.45 * stretch;
-    const alpha = smoothstep(-0.02, 0.2, h) * 0.28;
-    return { dx, dy, alpha };
+    this._shadowVec.dx = -sunHoriz * stretch; // Shadow falls opposite the sun
+    this._shadowVec.dy = 0.45 * stretch;
+    this._shadowVec.alpha = smoothstep(-0.02, 0.2, h) * 0.28;
+    return this._shadowVec;
   }
 }

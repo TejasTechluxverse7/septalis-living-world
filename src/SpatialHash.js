@@ -48,4 +48,23 @@ export class SpatialHash {
     }
     return out;
   }
+
+  queryBox(minX, minY, maxX, maxY, out) {
+    out.length = 0;
+    const minCx = Math.max(0, (minX / this.cellSize) | 0);
+    const maxCx = Math.min(this.cols - 1, (maxX / this.cellSize) | 0);
+    const minCy = Math.max(0, (minY / this.cellSize) | 0);
+    const maxCy = Math.min(this.rows - 1, (maxY / this.cellSize) | 0);
+
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      const rowOffset = cy * this.cols;
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        const bucket = this.buckets[rowOffset + cx];
+        for (let i = 0; i < bucket.length; i++) {
+          out.push(bucket[i]);
+        }
+      }
+    }
+    return out;
+  }
 }

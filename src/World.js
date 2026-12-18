@@ -36,7 +36,11 @@ export class World {
     this.characters = [];
     this.charactersById = new Map();
     this.boats = [];
-    this.chronicle = []; // Capped at 100 entries
+    this.chronicle = []; // Capped at 100 entries backed by fixed ring pool
+    this._chroniclePool = Array.from({ length: 100 }, () => ({
+      id: '', day: 1, clock: '', phase: '', type: 'info', text: '', charId: null, islandId: null
+    }));
+    this._chronicleHead = 0;
     this.onChronicleUpdate = null;
 
     this.festivalTimer = 0;
@@ -53,12 +57,18 @@ export class World {
     this.story = null;
     this.hero = null;
     this.cameraFocus = { x: 3000, y: 2000 };
+    this.viewBounds = { l: 2100, r: 3900, t: 1300, b: 2700 };
+    this._tierAccum = 0.5;
     this.permadeath = false;
     this._sceneEventTimer = 14;
     this.lastSceneNotice = null;
 
     this._seedInitialPopulation();
     this._seedAmbientBoats();
+    for (let i = 0; i < this.characters.length; i++) {
+      this.spatialHash.insert(this.characters[i]);
+    }
+    this._recomputeCharacterTiers();
 
     this.logEvent({
       type: 'festival',
@@ -394,26 +404,70 @@ export class World {
   }
 
   logEvent({ type, text, charId = null, islandId = null }) {
-    const entry = {
-      id: `${this.tickCount}-${Math.random().toString(36).slice(2, 6)}`,
-      day: this.sun.day,
-      clock: this.sun.formattedClock,
-      phase: this.sun.phaseName,
-      type, // 'migration' | 'trade' | 'friendship' | 'incursion' | 'festival' | 'spawn'
-      text,
-      charId,
-      islandId
-    };
-    this.chronicle.unshift(entry);
-    if (this.chronicle.length > 100) {
-      this.chronicle.length = 100;
+    const entry = this._chroniclePool[this._chronicleHead];
+    this._chronicleHead = (this._chronicleHead + 1) % 100;
+    entry.id = `${this.tickCount}-${this._chronicleHead}`;
+    entry.day = this.sun.day;
+    entry.clock = this.sun.formattedClock;
+    entry.phase = this.sun.phaseName;
+    entry.type = type;
+    entry.text = text;
+    entry.charId = charId;
+    entry.islandId = islandId;
+
+    // Shift in place without growing beyond 100 elements
+    const lim = Math.min(99, this.chronicle.length);
+    for (let i = lim; i > 0; i--) {
+      this.chronicle[i] = this.chronicle[i - 1];
     }
+    this.chronicle[0] = entry;
     if (this.onChronicleUpdate) {
       this.onChronicleUpdate(entry);
     }
   }
 
-  update(dt) {
+  _recomputeCharacterTiers() {
+    const fx = this.cameraFocus.x;
+    const fy = this.cameraFocus.y;
+    const vb = this.viewBounds;
+    const lv = this.perf?.qualityLevel ?? 4;
+    const distScale = lv <= 1 ? 0.65 : lv === 2 ? 0.75 : 1.0;
+    const t0Sq = (500 * distScale) ** 2;
+    const t2Sq = (1650 * distScale) ** 2;
+    const selId = this.selectedId;
+    const folId = this.followId;
+
+    for (let i = 0; i < this.characters.length; i++) {
+      const c = this.characters[i];
+      const prevTier = c.simTier;
+      const isImportant = c.isPlayerControlled || c.isHero || c.inParty || c.isDemonKing || c.role === 'Ruler' || c.role === 'Guildmaster' || c.id === selId || c.id === folId;
+      let nextTier = 3;
+      if (isImportant) {
+        nextTier = 0;
+      } else {
+        const dx = c.x - fx;
+        const dy = c.y - fy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= t0Sq) {
+          nextTier = 0;
+        } else if (c.x >= vb.l && c.x <= vb.r && c.y >= vb.t && c.y <= vb.b) {
+          nextTier = 1;
+        } else if (d2 <= t2Sq) {
+          nextTier = 2;
+        } else {
+          nextTier = 3;
+        }
+      }
+      // Seamless position projection when promoting out of abstract Tier 3
+      if (prevTier === 3 && nextTier < 3) {
+        const elapsed = Math.min(12, Math.max(0, this.time - (c._lastSimAt || this.time)));
+        if (elapsed > 0.25) c.updateAbstract(elapsed, this);
+      }
+      c.simTier = nextTier;
+    }
+  }
+
+  update(dt, skipLowTiers = false) {
     this.time += dt;
     this.tickCount++;
     this.sun.update(dt);
@@ -426,7 +480,14 @@ export class World {
       }
     }
 
-    // 1. Rebuild spatial hash cleanly (zero allocations)
+    // Recompute agent LOD Tiers 0..3 every 0.5 s
+    this._tierAccum += dt;
+    if (this._tierAccum >= 0.5) {
+      this._tierAccum = 0;
+      this._recomputeCharacterTiers();
+    }
+
+    // 1. Rebuild spatial hash for all landed agents (encounter logic remains gated to simTier <= 1)
     this.spatialHash.clear();
     for (let i = 0; i < this.characters.length; i++) {
       const c = this.characters[i];
@@ -445,23 +506,41 @@ export class World {
       }
     }
 
-    // 3. Update characters (movement every tick, Utility AI staggered i % 30 === tick % 30)
+    // 3. Staggered Tiered Character Updates:
+    // Tier 0: 20 Hz move + 1.5s AI + encounters
+    // Tier 1: 20 Hz move + 1.0s AI (10 Hz heavy state logic)
+    // Tier 2: 10 Hz straight-line move + 3.0s AI, no encounters
+    // Tier 3: Abstract formula update once every ~6s (id % 120 === tick % 120)
     const len = this.characters.length;
-    const slot = this.tickCount % 30;
-    const encounterSlot = this.tickCount % 6;
+    const tick = this.tickCount;
+    const isEvenTick = (tick & 1) === 0;
+    const slot0 = tick % 30;
+    const slot1 = tick % 20;
+    const slot2 = tick % 60;
+    const slot3 = tick % 120;
+    const encounterSlot = tick % 6;
 
     for (let i = 0; i < len; i++) {
       const c = this.characters[i];
-      c.updateTick(dt, this);
+      const tier = c.simTier;
 
-      // Staggered Utility AI decision every ~1.5s
-      if (i % 30 === slot) {
-        c.decide(this);
-      }
-
-      // Staggered spatial encounter checks every ~0.3s
-      if (i % 6 === encounterSlot && c.state !== 'Sailing') {
-        this._checkEncounters(c);
+      if (tier === 0) {
+        c.updateTick(dt, this);
+        if (i % 30 === slot0) c.decide(this);
+        if (i % 6 === encounterSlot && c.state !== 'Sailing') this._checkEncounters(c);
+      } else if (tier === 1) {
+        c.updateTick(dt, this);
+        if (i % 20 === slot1) c.decide(this);
+        if (i % 6 === encounterSlot && c.state !== 'Sailing') this._checkEncounters(c);
+      } else if (tier === 2) {
+        if (skipLowTiers) continue;
+        if (isEvenTick) c.updateTick(dt * 2, this);
+        if (i % 60 === slot2) c.decide(this);
+      } else {
+        if (skipLowTiers) continue;
+        if (i % 120 === slot3) {
+          c.updateAbstract(6.0, this);
+        }
       }
     }
 
@@ -513,12 +592,19 @@ export class World {
     if (this._sceneEventTimer <= 0) {
       this._sceneEventTimer = 18 + Math.random() * 10;
       const focus = hc?.isPlayerControlled ? hc : this.cameraFocus;
-      const candidates = this.spatialHash.query(focus.x, focus.y, 260, this._queryBuf).filter((c) => c.alignment === 'peaceful' && c.state !== 'Sailing' && !c.isPlayerControlled);
-      if (candidates.length < 2) return;
+      const near = this.spatialHash.query(focus.x, focus.y, 260, this._queryBuf);
+      let actor = null;
+      let partner = null;
+      for (let i = 0; i < near.length; i++) {
+        const c = near[i];
+        if (c.alignment === 'peaceful' && c.state !== 'Sailing' && !c.isPlayerControlled) {
+          if (!actor) actor = c;
+          else { partner = c; break; }
+        }
+      }
+      if (!actor || !partner) return;
 
       const sceneIdx = Math.floor(Math.random() * 4);
-      const actor = candidates[0];
-      const partner = candidates[1];
       if (sceneIdx === 0) {
         // Street Performer song + crowd cheer
         actor.animState = 'emote_laugh'; actor.animTimer = 2.4; actor.setIcon('music', 3.0);
@@ -727,8 +813,15 @@ export class World {
     this._emitterAccum = 0;
 
     const isNight = this.sun.nightStrength > 0.35;
+    const vb = this.viewBounds;
+    const lv = this.perf?.qualityLevel ?? 4;
+    if (lv <= 1 && this.particles.activeCount > 150) return;
+    if (lv <= 3 && this.particles.activeCount > 300) return;
     for (let i = 0; i < this.islands.length; i++) {
       const isl = this.islands[i];
+      if (vb && (isl.x + isl.radius + 200 < vb.l || isl.x - isl.radius - 200 > vb.r || isl.y + isl.radius + 200 < vb.t || isl.y - isl.radius - 200 > vb.b)) {
+        continue;
+      }
       for (let j = 0; j < isl.emitters.length; j++) {
         const em = isl.emitters[j];
         if (em.type === 'volcanoSmoke') {

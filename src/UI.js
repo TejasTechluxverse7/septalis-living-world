@@ -19,11 +19,19 @@ export class UIController {
     this._bakeMinimapStatic();
     this._attachEvents();
 
+    this._lastClockStr = '';
+    this._lastStatsStr = '';
+    this._lastInspKey = '';
+    this._lastTraitsKey = '';
+    this._lastFollowKey = '';
+    this._pendingChronicle = [];
+    this._chronicleFlushAt = 0;
+
     // Render initial Chronicle entries
     for (let i = this.world.chronicle.length - 1; i >= 0; i--) {
       this._prependChronicleDom(this.world.chronicle[i], false);
     }
-    this.world.onChronicleUpdate = (entry) => this._prependChronicleDom(entry, true);
+    this.world.onChronicleUpdate = (entry) => this._pendingChronicle.push({ ...entry });
 
     this.syncPlaybackButtons();
     this.update(0, true);
@@ -168,9 +176,15 @@ export class UIController {
       this._updateClockDom();
     });
 
-    // Quality toggle
+    // Quality / explicit Level 1..4 manual lock
     this.elQualitySelect.addEventListener('change', () => {
-      this.renderer.setQualityMode(this.elQualitySelect.value);
+      const val = this.elQualitySelect.value;
+      if (val === '1' || val === '2' || val === '3' || val === '4') {
+        this.renderer.qualityMode = 'manual';
+        this.renderer.setQualityLevel?.(Number(val));
+      } else {
+        this.renderer.setQualityMode(val);
+      }
     });
 
     // Inspector actions
@@ -316,9 +330,18 @@ export class UIController {
 
   _updateClockDom() {
     const sun = this.world.sun;
-    this.elClock.textContent = `Day ${sun.day} · ${sun.phaseName} · ${sun.formattedClock}`;
+    const nextClock = `Day ${sun.day} · ${sun.phaseName} · ${sun.formattedClock}`;
+    if (nextClock !== this._lastClockStr) {
+      this._lastClockStr = nextClock;
+      this.elClock.textContent = nextClock;
+      this.world.perf?.markDomWrite(1);
+    }
     if (document.activeElement !== this.elSunSlider) {
-      this.elSunSlider.value = sun.t.toFixed(3);
+      const sVal = sun.t.toFixed(3);
+      if (this.elSunSlider.value !== sVal) {
+        this.elSunSlider.value = sVal;
+        this.world.perf?.markDomWrite(1);
+      }
     }
   }
 
@@ -339,27 +362,43 @@ export class UIController {
       const sc = this.world.charactersById.get(this.renderer.selectedId);
       if (sc) {
         const sunHoriz = -Math.cos(this.world.sun.angle);
-        drawInspectorPortrait(this.portraitCtx, sc, this.renderer.animTime, 256, sunHoriz, { world: this.world, procedural: this.renderer.spriteFactory.procedural });
+        drawInspectorPortrait(this.portraitCtx, sc, this.renderer.animTime, 256, sunHoriz, { world: this.world, procedural: this.renderer.spriteFactory?.procedural || null });
       }
+    }
+
+    // Batch pending Chronicle DOM writes cleanly (~2.5 Hz)
+    if (this._pendingChronicle.length > 0 && (force || nowMs - this._chronicleFlushAt >= 400)) {
+      this._chronicleFlushAt = nowMs;
+      for (let i = 0; i < this._pendingChronicle.length; i++) {
+        this._prependChronicleDom(this._pendingChronicle[i], i === this._pendingChronicle.length - 1);
+      }
+      this._pendingChronicle.length = 0;
     }
 
     // Throttle Inspector & Clock DOM updates to ~4 Hz
     if (force || nowMs - this._lastInspectorUpdate >= 240) {
       this._lastInspectorUpdate = nowMs;
       this._updateClockDom();
+      const lv = this.renderer.qualityLevel ?? 4;
       const qLabel =
         this.renderer.qualityMode === 'auto'
-          ? `Auto (${this.renderer.effectiveQuality})`
-          : this.renderer.effectiveQuality;
+          ? `Auto L${lv}`
+          : `L${lv}`;
       const memMB = this.renderer.getBakedMemoryMB ? this.renderer.getBakedMemoryMB() : 0;
-      this.elStats.textContent = `${this.world.characters.length} Souls · ${this.world.boats.length} Ships · ${this.renderer.fps} FPS · ${qLabel} · ${memMB} MB`;
+      const engTag = this.renderer.is3D ? '3D' : '2D';
+      const statsStr = `${this.world.characters.length} Souls · ${this.world.boats.length} Ships · ${this.renderer.fps} FPS (${engTag}) · ${qLabel} · ${memMB} MB`;
+      if (statsStr !== this._lastStatsStr) {
+        this._lastStatsStr = statsStr;
+        this.elStats.textContent = statsStr;
+        this.world.perf?.markDomWrite(1);
+      }
 
       this._updateInspector();
       this._updateFollowHud();
     }
 
-    // Throttle Minimap redraw to ~10 Hz
-    if (force || nowMs - this._lastMinimapUpdate >= 100) {
+    // Throttle Minimap redraw to 5 Hz (>= 200 ms)
+    if (force || nowMs - this._lastMinimapUpdate >= 200) {
       this._lastMinimapUpdate = nowMs;
       this._drawMinimap();
     }
@@ -369,11 +408,23 @@ export class UIController {
     const id = this.renderer.selectedId;
     const c = id ? this.world.charactersById.get(id) : null;
     if (!c) {
-      this.elInspector.classList.remove('open');
+      if (this._lastInspKey !== '') {
+        this._lastInspKey = '';
+        this.elInspector.classList.remove('open');
+        this.world.perf?.markDomWrite(1);
+      }
       return;
     }
 
-    this.elInspector.classList.add('open');
+    const following = this.renderer.followId === c.id;
+    const inspKey = `${c.id}|${c.state}|${c.mood}|${c.goalLabel}|${c.thought}|${c.currentIslandId}|${c.friends.size}|${following ? 1 : 0}|${Math.round((c.needs.energy||0)*20)}|${Math.round((c.needs.social||0)*20)}|${Math.round((c.needs.hunger||0)*20)}`;
+    if (inspKey === this._lastInspKey) return;
+    this._lastInspKey = inspKey;
+
+    if (!this.elInspector.classList.contains('open')) {
+      this.elInspector.classList.add('open');
+      this.world.perf?.markDomWrite(1);
+    }
     if (this._lastSpokenInspId !== c.id) {
       this._lastSpokenInspId = c.id;
       if (this.world.voice?.autoCharacterVoice) {
@@ -399,18 +450,23 @@ export class UIController {
         ? `At sea: ${this.world.islandsById.get(c.boat.fromId)?.name} → ${this.world.islandsById.get(c.boat.toId)?.name}`
         : `Currently on ${currIsl ? currIsl.name : c.currentIslandId} (${c.state})`;
 
-    // Trait chips
-    this.elInspTraits.replaceChildren();
-    for (const trKey of c.traits) {
-      const chip = document.createElement('span');
-      chip.className = 'trait-chip';
-      chip.textContent = TRAITS[trKey] ? TRAITS[trKey].label : trKey;
-      this.elInspTraits.appendChild(chip);
+    // Rebuild trait chips ONLY when character or traits actually changed
+    const traitsKey = `${c.id}|${c.traits.join(',')}`;
+    if (traitsKey !== this._lastTraitsKey) {
+      this._lastTraitsKey = traitsKey;
+      this.elInspTraits.replaceChildren();
+      for (const trKey of c.traits) {
+        const chip = document.createElement('span');
+        chip.className = 'trait-chip';
+        chip.textContent = TRAITS[trKey] ? TRAITS[trKey].label : trKey;
+        this.elInspTraits.appendChild(chip);
+      }
     }
 
     this.elInspMood.textContent = c.mood;
     this.elInspGoal.textContent = c.goalLabel || c.goal;
     this.elInspThought.textContent = `"${c.thought}"`;
+    this.world.perf?.markDomWrite(9);
 
     // Needs bars
     for (const key of Object.keys(this.elInspNeeds)) {
@@ -434,7 +490,6 @@ export class UIController {
       this.elInspFriends.textContent = `Friends (${c.friends.size}): ${names.join(', ')}${extra}`;
     }
 
-    const following = this.renderer.followId === c.id;
     this.btnFollow.textContent = following ? 'Stop Following' : 'Follow (3rd-Person)';
     this.btnFollow.classList.toggle('active', following);
   }
@@ -443,12 +498,20 @@ export class UIController {
     const fid = this.renderer.followId;
     const c = fid ? this.world.charactersById.get(fid) : null;
     if (!c) {
-      this.elFollowHud.classList.remove('active');
+      if (this._lastFollowKey !== '') {
+        this._lastFollowKey = '';
+        this.elFollowHud.classList.remove('active');
+        this.world.perf?.markDomWrite(1);
+      }
       return;
     }
+    const fKey = `${c.id}|${c.goalLabel}|${c.thought}`;
+    if (fKey === this._lastFollowKey) return;
+    this._lastFollowKey = fKey;
     this.elFollowHud.classList.add('active');
     this.elFollowTitle.textContent = `3rd-Person · ${c.name} (${c.species})`;
     this.elFollowCaption.textContent = `${c.goalLabel} — "${c.thought}"`;
+    this.world.perf?.markDomWrite(3);
   }
 
   _drawMinimap() {

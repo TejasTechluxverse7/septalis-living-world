@@ -5,8 +5,9 @@ import { CAMP_TEMPLATES, MONSTERS } from './data/monsters.js';
 let nextMonsterId = 1;
 let nextCampId = 1;
 
-export const MAX_MONSTERS = 60;
+export const MAX_MONSTERS = 40;
 export const MAX_CAMPS = 12;
+const _monPtScratch = { x: 0, y: 0 };
 
 export class Monster {
   constructor({ kind, x, y, islandId, campId = null, isRaider = false }) {
@@ -151,18 +152,26 @@ export class MonsterManager {
   }
 
   update(dt, world) {
-    // Periodic camp spawning + cleanup
+    // Periodic camp spawning + cleanup (far camps only check every ~5s, staggered)
     this._spawnAccum += dt;
-    if (this._spawnAccum >= 12) {
+    if (this._spawnAccum >= 5.0) {
       this._spawnAccum = 0;
+      const fx = world.cameraFocus.x;
+      const fy = world.cameraFocus.y;
       for (let i = this.camps.length - 1; i >= 0; i--) {
         const camp = this.camps[i];
-        const aliveNear = this.monsters.filter((m) => m.campId === camp.id && m.hp > 0).length;
+        const nearCam = (camp.x - fx) ** 2 + (camp.y - fy) ** 2 <= 1400 * 1400;
+        if (!nearCam && (world.tickCount + camp.id) % 3 !== 0) continue;
+        let aliveNear = 0;
+        for (let k = 0; k < this.monsters.length; k++) {
+          const mm = this.monsters[k];
+          if (mm.campId === camp.id && mm.hp > 0) aliveNear++;
+        }
         if (aliveNear === 0 && camp.hp <= 0) {
           this.camps.splice(i, 1);
           continue;
         }
-        if (aliveNear < 3 && this.monsters.length < MAX_MONSTERS && Math.random() < 0.45) {
+        if (aliveNear < 3 && this.monsters.length < MAX_MONSTERS && Math.random() < 0.25) {
           const tpl = CAMP_TEMPLATES.find((t) => t.id === camp.templateId) || CAMP_TEMPLATES[0];
           const kind = tpl.monsterPool[Math.floor(Math.random() * tpl.monsterPool.length)];
           this.spawnMonster({
@@ -179,8 +188,9 @@ export class MonsterManager {
     const sun = world.sun;
     const isDusk = sun.t > 0.65 && sun.t < 0.85;
     const isNight = sun.isNight;
+    const isOddTick = (world.tickCount & 1) === 1;
 
-    // Update live monsters (remove dead)
+    // Update live monsters with distance LOD (10 Hz off-screen, full combat <= 900u)
     for (let i = this.monsters.length - 1; i >= 0; i--) {
       const m = this.monsters[i];
       if (m.hp <= 0) {
@@ -189,26 +199,31 @@ export class MonsterManager {
         continue;
       }
 
+      const camD2 = (m.x - world.cameraFocus.x) ** 2 + (m.y - world.cameraFocus.y) ** 2;
+      const isNear = camD2 <= 900 * 900;
+      if (!isNear && isOddTick) continue;
+      const mDt = isNear ? dt : dt * 2;
+
       m.prevX = m.x;
       m.prevY = m.y;
-      if (m.cooldown > 0) m.cooldown = Math.max(0, m.cooldown - dt);
-      if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt);
-      if (m.attackAnimTimer > 0) m.attackAnimTimer = Math.max(0, m.attackAnimTimer - dt);
-      if (m.backOffTimer > 0) m.backOffTimer = Math.max(0, m.backOffTimer - dt);
-      if (m.diveTimer > 0) m.diveTimer = Math.max(0, m.diveTimer - dt);
-      if (m.kind === 'Slime') m.hopPhase += dt * (m.state === 'Hunt' ? 7.5 : 4.5);
+      if (m.cooldown > 0) m.cooldown = Math.max(0, m.cooldown - mDt);
+      if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - mDt);
+      if (m.attackAnimTimer > 0) m.attackAnimTimer = Math.max(0, m.attackAnimTimer - mDt);
+      if (m.backOffTimer > 0) m.backOffTimer = Math.max(0, m.backOffTimer - mDt);
+      if (m.diveTimer > 0) m.diveTimer = Math.max(0, m.diveTimer - mDt);
+      if (isNear && m.kind === 'Slime') m.hopPhase += mDt * (m.state === 'Hunt' ? 7.5 : 4.5);
 
       // Tick status effects (burn/poison/stun)
       if (m.status.burn > 0) {
-        m.status.burn -= dt;
-        m.hp -= dt * 5;
+        m.status.burn -= mDt;
+        m.hp -= mDt * 5;
       }
       if (m.status.poison > 0) {
-        m.status.poison -= dt;
-        m.hp -= dt * 4;
+        m.status.poison -= mDt;
+        m.hp -= mDt * 4;
       }
       if (m.status.stun > 0) {
-        m.status.stun -= dt;
+        m.status.stun -= mDt;
         m.state = 'Stagger';
         m.telegraphTimer = 0;
         continue;
@@ -220,13 +235,9 @@ export class MonsterManager {
         continue;
       }
 
-      // Camera-distance LOD for AI frequency (full near camera, staggered far away)
-      const camD2 = (m.x - world.cameraFocus.x) ** 2 + (m.y - world.cameraFocus.y) ** 2;
-      const isNear = camD2 <= 900 * 900;
-
-      m.aiTimer -= dt;
+      m.aiTimer -= mDt;
       if (m.aiTimer <= 0) {
-        m.aiTimer = isNear ? 0.45 : 2.2;
+        m.aiTimer = isNear ? 0.45 : 3.2;
         this._decideMonster(m, world, isDusk, isNight);
       }
 
@@ -260,9 +271,9 @@ export class MonsterManager {
         if (!m.flying && m.islandId) {
           const isl = world.islandsById.get(m.islandId);
           if (isl) {
-            const cl = isl.clampPoint(m.x, m.y, 18);
-            m.x = cl.x;
-            m.y = cl.y;
+            isl.clampPoint(m.x, m.y, 18, _monPtScratch);
+            m.x = _monPtScratch.x;
+            m.y = _monPtScratch.y;
           }
         }
       } else if (m.attackStyle === 'archer' && dist < 56) {
@@ -330,7 +341,10 @@ export class MonsterManager {
 
   _onMonsterDefeated(m, world) {
     if (m.campId) {
-      const camp = this.camps.find((c) => c.id === m.campId);
+      let camp = null;
+      for (let k = 0; k < this.camps.length; k++) {
+        if (this.camps[k].id === m.campId) { camp = this.camps[k]; break; }
+      }
       if (camp) {
         camp.hp = Math.max(0, camp.hp - 34);
         if (camp.hp <= 0) {

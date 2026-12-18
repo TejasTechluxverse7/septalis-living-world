@@ -66,8 +66,11 @@ export function bakeOrnateSunFiligree(createCanvasFn) {
 
 // Bake Volumetric Cumulus Cloud (5-7 layered soft blobs, bright top, lilac-grey underside, warm rim)
 export function bakeVolumetricCloud(createCanvasFn, seedIdx, mode = 'day') {
-  const cw = 240 + (seedIdx % 3) * 55;
-  const ch = 128 + (seedIdx % 2) * 28;
+  const cw0 = 240 + (seedIdx % 3) * 55;
+  const ch0 = 128 + (seedIdx % 2) * 28;
+  const scale = 0.7;
+  const cw = Math.round(cw0 * scale);
+  const ch = Math.round(ch0 * scale);
   const c = createCanvasFn(cw, ch);
   const ctx = c.getContext('2d');
 
@@ -81,13 +84,14 @@ export function bakeVolumetricCloud(createCanvasFn, seedIdx, mode = 'day') {
   for (let p = 0; p < count; p++) {
     const frac = p / (count - 1);
     blobs.push({
-      x: cw * (0.20 + frac * 0.60),
-      y: ch * (0.52 - Math.sin(frac * Math.PI) * 0.20 + ((p % 2) - 0.5) * 0.06),
+      x: cw0 * (0.20 + frac * 0.60),
+      y: ch0 * (0.52 - Math.sin(frac * Math.PI) * 0.20 + ((p % 2) - 0.5) * 0.06),
       r: 26 + ((seedIdx * 3 + p * 5) % 18)
     });
   }
 
   ctx.save();
+  ctx.scale(scale, scale);
   // Lilac-grey shadowed underside
   ctx.fillStyle = underCol;
   for (const b of blobs) {

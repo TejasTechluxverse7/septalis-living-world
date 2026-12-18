@@ -6,8 +6,8 @@ import { drawAnimeFace, EXPRESSIONS, mapCharacterExpression } from './FaceRig.js
 import { drawArmorAndBelts, drawBackWeapon, drawHeadgear, drawHeldProp } from './GearLibrary.js';
 import { MONSTERS } from '../data/monsters.js';
 
-const POSES = ['idle0', 'walk0', 'walk2', 'work', 'sleep'];
-const POSE_FALLBACK = { idle1: 'idle0', forage: 'work', fight: 'work', chat: 'idle0', sail: 'idle0' };
+const POSES = ['idle0', 'walk0', 'walk2', 'work'];
+const POSE_FALLBACK = { idle1: 'idle0', forage: 'work', fight: 'work', chat: 'idle0', sail: 'idle0', sleep: 'idle0' };
 const FACE_KEYS = [...EXPRESSIONS, 'talking1', 'blink'];
 
 function _resolveBakePose(pose) {
@@ -230,11 +230,11 @@ function makeCanvas(w, h) {
 }
 
 class SheetPool {
-  constructor(cellW, cellH, maxSize = 1024) {
+  constructor(cellW, cellH, maxSizeW = 1024, maxSizeH = maxSizeW) {
     this.cellW = cellW;
     this.cellH = cellH;
-    this.cols = Math.max(1, Math.floor(maxSize / cellW));
-    this.rows = Math.max(1, Math.floor(maxSize / cellH));
+    this.cols = Math.max(1, Math.floor(maxSizeW / cellW));
+    this.rows = Math.max(1, Math.floor(maxSizeH / cellH));
     this.perSheet = this.cols * this.rows;
     this.sheetW = this.cols * cellW;
     this.sheetH = this.rows * cellH;
@@ -1204,12 +1204,14 @@ export function drawLiveHeroPaperDoll(ctx, entity, x, y, animTime, sunHoriz, sun
   ctx.save();
   ctx.translate(x, y);
 
-  // Soft contact shadow scaled by sun height
+  // Soft contact shadow scaled by sun height (zero string allocation)
   const shAlpha = Math.max(0.14, 0.36 - Math.max(0, sunHeight) * 0.14);
-  ctx.fillStyle = `rgba(18, 20, 44, ${shAlpha.toFixed(2)})`;
+  ctx.globalAlpha = shAlpha;
+  ctx.fillStyle = '#12142c';
   ctx.beginPath();
   ctx.ellipse(sunHoriz * -5, 2, 22, 8.5, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.globalAlpha = 1;
 
   const baseH = recipe.proportions.legH + recipe.proportions.torsoH + recipe.proportions.headR * 2;
   const scale = (targetPx / 760) * (entity.sizeScale || 1);
@@ -1375,18 +1377,19 @@ export function drawHighDetailMonster(ctx, kind, def, frame, rimSide = 'left') {
 
 // ProceduralArt implementation of ArtProvider (compact shared atlases + 60s LRU TTL + lazy close/portraits < 40 MB)
 export class ProceduralArt extends ArtProvider {
-  constructor(maxVariants = 64) {
+  constructor(maxVariants = 48) {
     super();
-    this.maxVariants = Math.min(maxVariants, 64);
-    this.midAtlas = new SheetPool(96, 128, 1024);    // MID 96x128 (80 slots/sheet = 3.75 MB/sheet)
-    this.closeAtlas = new SheetPool(192, 256, 768);  // CLOSE 192x256 (12 slots/sheet = 2.25 MB/sheet, lazy near/followed only)
-    this.hairAtlas = new SheetPool(96, 80, 512);     // Front hair + horns + headgear (30 slots = 0.88 MB/sheet)
-    this.faceAtlas = new SheetPool(64, 48, 512);     // 16 expressions (80 slots = 0.94 MB/sheet)
-    this.monsterAtlas = new SheetPool(128, 128, 512);// Monster sprites (16 slots = 1.00 MB/sheet)
+    this.maxVariants = Math.min(maxVariants, 48);
+    this.smallAtlas = new SheetPool(48, 64, 384, 512);    // SMALL 48x64 mip (64 slots = 8 variants/sheet = 0.75 MB/sheet)
+    this.midAtlas = new SheetPool(96, 128, 768, 512);     // MID 96x128 (32 slots = 4 variants/sheet = 1.50 MB/sheet)
+    this.closeAtlas = new SheetPool(192, 256, 768, 512);  // CLOSE 192x256 (8 slots = 1 variant/sheet = 1.50 MB/sheet)
+    this.hairAtlas = new SheetPool(96, 80, 512);          // Front hair + horns + headgear (30 slots = 0.88 MB/sheet)
+    this.faceAtlas = new SheetPool(64, 48, 512);          // 16 expressions (80 slots = 0.94 MB/sheet)
+    this.monsterAtlas = new SheetPool(128, 128, 512);     // Monster sprites (16 slots = 1.00 MB/sheet)
 
     this.maxCloseVariants = 3;
-    this.maxPortraits = 8;
-    this.ttlSec = 60;
+    this.maxPortraits = 6;
+    this.ttlSec = 45;
     this._clockSec = 0;
 
     this.cache = new Map();
@@ -1500,6 +1503,7 @@ export class ProceduralArt extends ArtProvider {
         evicted++;
       }
       if (age > maxAgeSec && !entry.keepWarm) {
+        this.smallAtlas.release(entry.smallSlots);
         this.midAtlas.release(entry.midSlots);
         this.hairAtlas.release(entry.hairSlots);
         if (entry.closeSlots) {
@@ -1540,16 +1544,19 @@ export class ProceduralArt extends ArtProvider {
       const old = this.cache.get(oldKey);
       this.cache.delete(oldKey);
       this.closeLru.delete(oldKey);
+      this.smallAtlas.release(old.smallSlots);
       this.midAtlas.release(old.midSlots);
       this.hairAtlas.release(old.hairSlots);
       if (old.closeSlots) this.closeAtlas.release(old.closeSlots);
     }
 
+    const smallSlots = this.smallAtlas.allocate(POSES.length * 2);
     const midSlots = this.midAtlas.allocate(POSES.length * 2);
     const hairSlots = this.hairAtlas.allocate(4);
 
     entry = {
       recipe,
+      smallSlots,
       midSlots,
       hairSlots,
       closeSlots: null,
@@ -1559,6 +1566,7 @@ export class ProceduralArt extends ArtProvider {
       faces: this._ensureFaces(recipe)
     };
     this._bakePoses(entry.midSlots, recipe, 96, 128, 'mid');
+    this._bakeSmallMipFromMid(entry.smallSlots, entry.midSlots);
     this._bakeHair(entry.hairSlots, recipe);
 
     if (needClose) {
@@ -1569,6 +1577,14 @@ export class ProceduralArt extends ArtProvider {
 
     this.cache.set(recipe.key, entry);
     return entry;
+  }
+
+  _bakeSmallMipFromMid(smallSlots, midSlots) {
+    for (let i = 0; i < midSlots.length; i++) {
+      const src = midSlots[i];
+      const dst = smallSlots[i];
+      dst.sheet.ctx.drawImage(src.sheet.canvas, src.sx, src.sy, src.sw, src.sh, dst.sx, dst.sy, 48, 64);
+    }
   }
 
   _bakePoses(slots, recipe, cw, ch, detail) {
@@ -1613,10 +1629,12 @@ export class ProceduralArt extends ArtProvider {
     const pose = _resolveBakePose(spec.basePose);
 
     const pIdx = Math.max(0, POSES.indexOf(pose));
-    const slots = needClose && entry.closeBaked ? entry.closeSlots : entry.midSlots;
+    const useClose = needClose && entry.closeBaked;
+    const useSmall = tier === 'small' && entry.smallSlots;
+    const slots = useClose ? entry.closeSlots : useSmall ? entry.smallSlots : entry.midSlots;
     const slot = slots[pIdx * 2 + rimIdx];
-    const cw = needClose ? 192 : 96;
-    const ch = needClose ? 256 : 128;
+    const cw = useClose ? 192 : useSmall ? 48 : 96;
+    const ch = useClose ? 256 : useSmall ? 64 : 128;
 
     const worldScale = (58 / 192) * (entity.sizeScale || 1);
     const dw = cw * (worldScale / (ch / 192));
@@ -1629,9 +1647,24 @@ export class ProceduralArt extends ArtProvider {
     const hairSway = ((animTime * 2.2 + (entity.id || 1) * 0.4) | 0) & 1;
     const hSlot = entry.hairSlots[hairSway * 2 + rimIdx];
 
+    const rx = (x + 0.5) | 0;
+    const ry = ((y + spec.hopY * worldScale) + 0.5) | 0;
+    const layout = getPoseLayout(recipe, pose);
+    const facingFlip = (entity.facing || 1) < 0;
+    const hasExtraTransform = facingFlip || spec.rollAngle || spec.tilt || spec.squashX !== 1 || spec.squashY !== 1 || layout.sleeping || spec.prone || spec.headTilt;
+
+    if (!hasExtraTransform) {
+      // Fast zero-save/restore path for standard facing-right idle/walk characters
+      ctx.drawImage(slot.sheet.canvas, slot.sx, slot.sy, slot.sw, slot.sh, (rx - dw * 0.5) | 0, (ry - dh * 0.92) | 0, dw | 0, dh | 0);
+      const hy = ry + layout.headY * worldScale;
+      ctx.drawImage(fSlot.sheet.canvas, fSlot.sx, fSlot.sy, fSlot.sw, fSlot.sh, (rx - (32 / 1.2) * worldScale) | 0, (hy - (26 / 1.2) * worldScale) | 0, ((64 / 1.2) * worldScale) | 0, ((48 / 1.2) * worldScale) | 0);
+      ctx.drawImage(hSlot.sheet.canvas, hSlot.sx, hSlot.sy, hSlot.sw, hSlot.sh, (rx - (48 / 1.2) * worldScale) | 0, (hy - (50 / 1.2) * worldScale) | 0, ((96 / 1.2) * worldScale) | 0, ((80 / 1.2) * worldScale) | 0);
+      return;
+    }
+
     ctx.save();
-    ctx.translate(x, y + spec.hopY * worldScale);
-    if ((entity.facing || 1) < 0) ctx.scale(-1, 1);
+    ctx.translate(rx, ry);
+    if (facingFlip) ctx.scale(-1, 1);
     if (spec.rollAngle) {
       ctx.translate(0, -14);
       ctx.rotate(spec.rollAngle);
@@ -1645,7 +1678,6 @@ export class ProceduralArt extends ArtProvider {
 
     ctx.drawImage(slot.sheet.canvas, slot.sx, slot.sy, slot.sw, slot.sh, -dw * 0.5, -dh * 0.92, dw, dh);
 
-    const layout = getPoseLayout(recipe, pose);
     ctx.scale(worldScale, worldScale);
     _drawActionPropAndVfx(ctx, spec, recipe, layout.headY);
 
@@ -1800,12 +1832,13 @@ export class ProceduralArt extends ArtProvider {
     const toMB = (b) => +(b / (1024 * 1024)).toFixed(2);
     let portraitBytes = 0;
     for (const p of this.portraitCache.values()) portraitBytes += p.bytes || 0;
+    const smallBytes = this.smallAtlas.memoryBytes;
     const closeBytes = this.closeAtlas.memoryBytes;
     const midBytes = this.midAtlas.memoryBytes;
     const hairBytes = this.hairAtlas.memoryBytes;
     const faceBytes = this.faceAtlas.memoryBytes;
     const monsterBytes = this.monsterAtlas.memoryBytes;
-    const atlasBytes = hairBytes + faceBytes + monsterBytes;
+    const atlasBytes = hairBytes + faceBytes + monsterBytes + smallBytes;
     const totalBytes = portraitBytes + closeBytes + midBytes + atlasBytes;
     return {
       portraitsMB: toMB(portraitBytes),
