@@ -37,7 +37,7 @@ The World of Septalis is a free, open-source, browser-based living world simulat
 
 ---
 
-**[▶ Play & Setup](#-try-it-in-60-seconds)** · **[🎬 Trailer](#live-world-motion-preview--trailer)** · **[📸 Screenshots](#-screenshot-gallery)** · **[✨ Features](#-features)** · **[🛠️ How It Works](#-how-it-works)** · **[🎮 Controls](#-controls)** · **[🗺️ Roadmap](#-roadmap)** · **[🤝 Contributing](#-contributing-conduct--faq)** · **[📄 License](#-license)** · **[✉️ Contact](#-contact)**
+**[▶ Play & Setup](#-try-it-in-60-seconds)** · **[🎬 Trailer](#live-world-motion-preview--trailer)** · **[📸 Screenshots](#-screenshot-gallery)** · **[✨ Features](#-features)** · **[🔧 How It Works](#-how-it-works)** · **[🎮 Controls](#-controls)** · **[🧭 Roadmap](#-roadmap)** · **[🤝 Contributing](#-contributing-conduct--faq)** · **[📄 License](#-license)** · **[📧 Contact](#-contact)**
 
 </div>
 
@@ -157,7 +157,7 @@ Then visit **`http://localhost:8080/`** (`?renderer=2d` for Canvas 2D, or `/art-
 
 ---
 
-## 🛠️ How it works
+## 🔧 How it works
 
 ```mermaid
 flowchart LR
@@ -278,7 +278,7 @@ This repository includes [`.github/workflows/pages.yml`](./.github/workflows/pag
 
 ---
 
-## 🗺️ Roadmap
+## 🧭 Roadmap
 
 - [ ] **Optional Pre-Painted HD Sprite / glTF & Voice Packs:** Bundle optional community PNG sheets, `.glb` models, and `.ogg`/`.mp3` voice clips under `/assets/` (runtime loader hooks in `SpriteSheetArt.js`, `CharacterFactory.js`, and `VoiceDirector.js` are already implemented; no bundled assets exist yet).
 - [ ] **Dynamic Weather & Seasonal Cycles:** Seasonal island palettes, rainstorms over Coralcrest/Valoria, blizzards on Stonehammer peaks, and harbor storms affecting sea routes.
@@ -323,7 +323,7 @@ Distributed under the **MIT License** — see [`LICENSE`](./LICENSE) for the ful
 
 ---
 
-## ✉️ Contact
+## 📧 Contact
 
 - **Maintainer Email:** [tejasvilas04@gmail.com](mailto:tejasvilas04@gmail.com)
 - **Bug Reports & Feature Requests:** [GitHub Issues](https://github.com/TejasTechluxverse7/septalis-living-world/issues)
