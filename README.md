@@ -10,8 +10,8 @@
 [![Last Commit](https://img.shields.io/github/last-commit/TejasTechluxverse7/septalis-living-world?color=38bdf8)](https://github.com/TejasTechluxverse7/septalis-living-world/commits/main)
 [![Repo Size](https://img.shields.io/github/repo-size/TejasTechluxverse7/septalis-living-world?color=34d399)](https://github.com/TejasTechluxverse7/septalis-living-world)
 [![Open Issues](https://img.shields.io/github/issues/TejasTechluxverse7/septalis-living-world?color=fb7185)](https://github.com/TejasTechluxverse7/septalis-living-world/issues)
-[![GitHub Stars](https://img.shields.io/github/stars/TejasTechluxverse7/septalis-living-world?style=social)](https://github.com/TejasTechluxverse7/septalis-living-world/stargazers)
-[![Play in Browser](https://img.shields.io/badge/Play_in_Browser-GitHub_Pages-f59e0b?logo=googlechrome&logoColor=white)](https://TejasTechluxverse7.github.io/septalis-living-world/play/)
+[![GitHub Stars](https://img.shields.io/github/stars/TejasTechluxverse7/septalis-living-world?style=social)](https://github.com/TejasTechluxverse7/septalis-living-world)
+[![Play in Browser](https://img.shields.io/badge/Play_in_Browser-Quick_Start-f59e0b?logo=googlechrome&logoColor=white)](#-try-it-in-60-seconds)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES_Modules-f7df1e?logo=javascript&logoColor=black)](./src/main.js)
 [![Engines](https://img.shields.io/badge/3D_three.js_%2B_2D_Canvas-No_Build_Step-818cf8)](./CREDITS.md)
 
@@ -27,15 +27,15 @@ The World of Septalis is a free, open-source, browser-based living world simulat
 
 <br />
 
-[![Watch The World of Septalis preview trailer thumbnail](./docs/assets/trailer-thumb.jpg)](https://www.youtube.com/watch?v=YOUR_YOUTUBE_VIDEO_ID)
+[![Watch The World of Septalis preview trailer thumbnail](./docs/assets/trailer-thumb.jpg)](./docs/assets/demo.mp4)
 
-*`1080p` trailer recorded at [`docs/assets/demo.mp4`](./docs/assets/demo.mp4) (`70 s`, `21.12 MB`, played directly on the [GitHub Pages landing page](https://TejasTechluxverse7.github.io/septalis-living-world/)). GitHub only renders MP4s inline in READMEs when dragged directly into the GitHub web editor (`YOUR_YOUTUBE_VIDEO_ID` placeholder above).*
+*Click the preview above to open the `1080p` trailer ([`docs/assets/demo.mp4`](./docs/assets/demo.mp4), `70 s`, `21.12 MB`). To play it inline inside this README on GitHub, drag and drop `docs/assets/demo.mp4` directly into the GitHub web editor below.*
 
 <!-- Drag demo.mp4 here in the GitHub editor, then paste the generated link on its own line -->
 
 ---
 
-**[▶ Play Now (GitHub Pages)](https://TejasTechluxverse7.github.io/septalis-living-world/play/)** · **[🌐 Landing Page](https://TejasTechluxverse7.github.io/septalis-living-world/)** · **[🎬 Trailer](#live-world-motion-preview--trailer)** · **[📸 Screenshots](#-screenshot-gallery)** · **[✨ Features](#-features)** · **[🚀 Run Locally](#-try-it-in-60-seconds)** · **[🎮 Controls](#-controls)** · **[🗺️ Roadmap](#-roadmap)** · **[🤝 Contributing](#-contributing)**
+**[▶ Play & Setup](#-try-it-in-60-seconds)** · **[🎬 Trailer](#live-world-motion-preview--trailer)** · **[📸 Screenshots](#-screenshot-gallery)** · **[✨ Features](#-features)** · **[🛠️ How It Works](#-how-it-works)** · **[🎮 Controls](#-controls)** · **[🗺️ Roadmap](#-roadmap)** · **[🤝 Contributing](#-contributing-conduct--faq)** · **[📄 License](#-license)** · **[✉️ Contact](#-contact)**
 
 </div>
 
@@ -60,11 +60,12 @@ But peace is fragile: hostile hordes gather in **Abyssal Reach** while the ruler
 | <img src="./docs/assets/shot-09-opening.webp" alt="Voiced opening cinematic flying over dusk Concordia Plaza with lamp light and karaoke subtitles" width="480" /><br />**13-Beat Voiced Opening Tour:** Choreographed sky flyover introducing every realm and cast member with Web Speech + timed subtitles. | <img src="./docs/assets/shot-10-abyssal-night.webp" alt="Abyssal Reach at night in 3D WebGL showing glowing volcanic lava rivers and obsidian fortress towers" width="480" /><br />**Abyssal Reach at Night:** Moonlit sea foam, glowing magma veins, obsidian spires, and nocturnal demonic patrols. |
 
 <details>
-<summary>🎨 View Cast Lineup & 3D Combat Screenshots (`characters-lineup.webp`, `shot-03-valoria.webp`, `shot-08-combat-3d.webp`)</summary>
+<summary>🎨 View Cast Lineup, Valoria Kingdom &amp; 3D Combat Screenshots</summary>
 
 | | |
 |---|---|
-| <img src="./docs/assets/characters-lineup.webp" alt="Septalis eight fantasy species and hero lineup showing Goblin, Orc, Demihuman, Human, Elf, Fairy, Dwarf, and Merfolk proportions" width="460" /><br />**Species Lineup:** Distinct cel-shaded silhouettes from Fairy (`3.5` heads) to Orc (`7.5` heads). | <img src="./docs/assets/shot-08-combat-3d.webp" alt="3D WebGL Third-Person Player Mode fighting goblins with damage popups and F2 Performance Profiler overlay" width="460" /><br />**3D Player Mode & `F2` Profiler:** Chase camera combat beside the live WebGL performance diagnostic HUD. |
+| <img src="./docs/assets/characters-lineup.webp" alt="Septalis eight fantasy species and hero lineup showing Goblin, Orc, Demihuman, Human, Elf, Fairy, Dwarf, and Merfolk proportions" width="460" /><br />**Species Lineup:** Distinct cel-shaded silhouettes from Fairy (`3.5` heads) to Orc (`7.5` heads). | <img src="./docs/assets/shot-03-valoria.webp" alt="Valoria human kingdom farmland, spinning windmills, stone keep, and citizens in Septalis" width="460" /><br />**Valoria Human Kingdom:** Windmills, golden wheat farmland, wooden docks, and royal stone keep. |
+| <img src="./docs/assets/shot-08-combat-3d.webp" alt="3D WebGL Third-Person Player Mode fighting goblins with damage popups and F2 Performance Profiler overlay" width="460" /><br />**3D Player Mode & `F2` Profiler:** Chase camera combat beside the live WebGL performance diagnostic HUD. | <img src="./docs/assets/trailer-thumb.jpg" alt="Resonance Overdrive glow and Crimson Crescent attack wave in Concordia Plaza" width="460" /><br />**Resonance Overdrive Combat:** Crescent slash wave and golden Resonance transformation in Player Mode. |
 
 </details>
 
@@ -72,8 +73,8 @@ But peace is fragile: hostile hordes gather in **Abyssal Reach** while the ruler
 
 ## 🚀 Try it in 60 seconds
 
-### Option A — Play Online (Instant, Zero Install)
-Launch directly in Chrome or Edge on GitHub Pages:
+### Option A — Play Online (GitHub Pages)
+Once **Settings → Pages → Source: GitHub Actions** is enabled on this repository ([`.github/workflows/pages.yml`](./.github/workflows/pages.yml)), launch directly in Chrome or Edge:
 - **Main Landing Page:** [https://TejasTechluxverse7.github.io/septalis-living-world/](https://TejasTechluxverse7.github.io/septalis-living-world/)
 - **Play Now (3D WebGL Default):** [https://TejasTechluxverse7.github.io/septalis-living-world/play/](https://TejasTechluxverse7.github.io/septalis-living-world/play/)
 - **Play Canvas 2D Fallback:** [https://TejasTechluxverse7.github.io/septalis-living-world/play/?renderer=2d](https://TejasTechluxverse7.github.io/septalis-living-world/play/?renderer=2d)
@@ -292,12 +293,11 @@ This repository includes [`.github/workflows/pages.yml`](./.github/workflows/pag
 
 ---
 
-## 🤝 Contributing, Conduct, License & FAQ
+## 🤝 Contributing, Conduct & FAQ
 
 - **Contributing:** Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) before opening a PR (keep zero build dependencies and strict sim/view separation).
 - **Code of Conduct:** Participation follows our [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
 - **Changelog:** Release notes live in [`CHANGELOG.md`](./CHANGELOG.md).
-- **License:** Distributed under the **MIT License** — see [`LICENSE`](./LICENSE).
 - **Credits:** See [`CREDITS.md`](./CREDITS.md) for locally vendored **Three.js (`r183`)** attribution.
 
 ### Frequently Asked Questions (FAQ)
@@ -312,9 +312,26 @@ Built with vanilla JavaScript, HTML5 Canvas 2D, WebGL via [`three.js`](https://t
 
 ---
 
+## 📄 License
+
+Distributed under the **MIT License** — see [`LICENSE`](./LICENSE) for the full text.
+
+> Copyright (c) 2026 **TejasTechluxverse7** ([tejasvilas04@gmail.com](mailto:tejasvilas04@gmail.com)) and The World of Septalis Contributors.  
+> Third-party notices and vendored **Three.js (`r183`, MIT)** details are documented in [`CREDITS.md`](./CREDITS.md).
+
+---
+
+## ✉️ Contact
+
+- **Maintainer Email:** [tejasvilas04@gmail.com](mailto:tejasvilas04@gmail.com)
+- **Bug Reports & Feature Requests:** [GitHub Issues](https://github.com/TejasTechluxverse7/septalis-living-world/issues)
+- **Private Security / Maintainer Reports:** [GitHub Security Tab](https://github.com/TejasTechluxverse7/septalis-living-world/security)
+
+---
+
 ## 🌟 Share Your World!
 
-If you enjoyed watching Septalis come alive, please **star the repository** and share your funniest hero rivalries, unlikely Orc/Demon friendships in Concordia, or most chaotic Wyvern raid moments in **[GitHub Discussions](https://github.com/TejasTechluxverse7/septalis-living-world/discussions)** or **[GitHub Issues](https://github.com/TejasTechluxverse7/septalis-living-world/issues)**!
+If you enjoyed watching Septalis come alive, please **star the repository** and share your funniest hero rivalries, unlikely Orc/Demon friendships in Concordia, or most chaotic Wyvern raid moments on **[GitHub Issues](https://github.com/TejasTechluxverse7/septalis-living-world/issues)** or reach out directly at **[tejasvilas04@gmail.com](mailto:tejasvilas04@gmail.com)**!
 
 <details>
 <summary>🔍 Search keywords & project overview for discovery</summary>

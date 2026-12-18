@@ -41,7 +41,8 @@
     "image": "https://TejasTechluxverse7.github.io/septalis-living-world/assets/og-image.jpg",
     "author": {
       "@type": "Person",
-      "name": "TejasTechluxverse7"
+      "name": "TejasTechluxverse7",
+      "email": "mailto:tejasvilas04@gmail.com"
     },
     "license": "https://github.com/TejasTechluxverse7/septalis-living-world/blob/main/LICENSE",
     "offers": {
@@ -153,8 +154,8 @@
             Your browser cannot play embedded MP4 video directly here — watch on YouTube or launch the live interactive simulator above.
           </video>
           <p class="play-note" style="margin-top: 0.9rem; margin-bottom: 0;">
-            YouTube Trailer Link: <a href="https://www.youtube.com/watch?v=YOUR_YOUTUBE_VIDEO_ID">Watch on YouTube (`YOUR_YOUTUBE_VIDEO_ID` placeholder)</a> ·
-            <a href="./play/">Or try the live world directly right now</a>
+            Full 1080p Trailer (21.1 MB): <a href="./assets/demo.mp4">Open <code>demo.mp4</code> directly</a> ·
+            <a href="./play/">Launch the live world simulator now</a>
           </p>
         </div>
       </div>
@@ -197,7 +198,7 @@
               height="720"
               loading="lazy"
             />
-            <figcaption>Third-person Follow Mode &amp; Auto-Adventure AI (`T`) watching your hero harvest, socialize, and clear contracts.</figcaption>
+            <figcaption>Third-person Follow Mode &amp; Auto-Adventure AI (<code>T</code>) watching your hero harvest, socialize, and clear contracts.</figcaption>
           </figure>
           <figure>
             <img
@@ -207,7 +208,7 @@
               height="720"
               loading="lazy"
             />
-            <figcaption>World-state Guild Quest Board (`Q`) shared equally by autonomous adventurer parties and the player hero.</figcaption>
+            <figcaption>World-state Guild Quest Board (<code>Q</code>) shared equally by autonomous adventurer parties and the player hero.</figcaption>
           </figure>
           <figure>
             <img
@@ -217,7 +218,7 @@
               height="720"
               loading="lazy"
             />
-            <figcaption>Live action combat during a Wyvern Raid with telegraph rings (`!`), 3-hit slash arcs, and pooled damage popups.</figcaption>
+            <figcaption>Live action combat during a Wyvern Raid with telegraph rings (<code>!</code>), 3-hit slash arcs, and pooled damage popups.</figcaption>
           </figure>
           <figure>
             <img
@@ -227,7 +228,7 @@
               height="720"
               loading="lazy"
             />
-            <figcaption>Player Mode chase camera in 3D WebGL with `F2` live telemetry, draw-call monitoring, and quality ladder scaling.</figcaption>
+            <figcaption>Player Mode chase camera in 3D WebGL with <code>F2</code> live telemetry, draw-call monitoring, and quality ladder scaling.</figcaption>
           </figure>
           <figure>
             <img
@@ -237,7 +238,7 @@
               height="720"
               loading="lazy"
             />
-            <figcaption>Demon King Malakor (`512px` cut-in card) and multi-expression portrait pipeline across all eight species.</figcaption>
+            <figcaption>Demon King Malakor (<code>512px</code> cut-in card) and multi-expression portrait pipeline across all eight species.</figcaption>
           </figure>
         </div>
       </div>
@@ -270,23 +271,23 @@
             <h3>Kingdoms &amp; Guilds</h3>
             <ul>
               <li>Autonomous rulers manage treasury, security, alliances &amp; aid</li>
-              <li>Rank `F` to `S` Guild Halls, exams &amp; `2–4` hero AI parties</li>
+              <li>Rank <code>F</code> to <code>S</code> Guild Halls, exams &amp; <code>2–4</code> hero AI parties</li>
               <li>11 world-state quest types with gold beacons &amp; nodes</li>
             </ul>
           </article>
           <article class="card">
             <h3>Action RPG &amp; Resonance</h3>
             <ul>
-              <li>Press `Tab` anytime to switch God Mode and Player Mode</li>
-              <li>6 classes, 3-hit combos, `0.2s` guard parries, dodging &amp; skill trees</li>
-              <li>Charge Resonance (`R`), cook tavern meals &amp; raid 5–8 room dungeons</li>
+              <li>Press <code>Tab</code> anytime to switch God Mode and Player Mode</li>
+              <li>6 classes, 3-hit combos, <code>0.2s</code> guard parries, dodging &amp; skill trees</li>
+              <li>Charge Resonance (<code>R</code>), cook tavern meals &amp; raid 5–8 room dungeons</li>
             </ul>
           </article>
           <article class="card">
             <h3>Voiced Opening &amp; Synth Audio</h3>
             <ul>
               <li>13-beat camera-guided opening tour with 16 cast voice profiles</li>
-              <li>Web Speech API voices with timed `15 chars/sec` fallback subtitles</li>
+              <li>Web Speech API voices with timed <code>15 chars/sec</code> fallback subtitles</li>
               <li>Zero-file spatial WebAudio SFX &amp; adaptive biome music</li>
             </ul>
           </article>
@@ -294,8 +295,8 @@
             <h3>Dual 3D &amp; 2D Engines</h3>
             <ul>
               <li>Default Three.js r183 toon 3D engine + live Canvas 2D toggle</li>
-              <li>4-tier simulation LOD (`Tier 0–3`) at fixed 20 Hz tick</li>
-              <li>`< 40 MB` baked sprite budget &amp; Level `1–4` Quality Auto-Scaler</li>
+              <li>4-tier simulation LOD (<code>Tier 0–3</code>) at fixed 20 Hz tick</li>
+              <li><code>&lt; 40 MB</code> baked sprite budget &amp; Level <code>1–4</code> Quality Auto-Scaler</li>
             </ul>
           </article>
         </div>
@@ -306,19 +307,19 @@
       <div class="container">
         <h2>How It Works</h2>
         <p class="section-intro">
-          Clean modular JavaScript architecture separates simulation rules (`World`, `CharacterAI`, `Combat`, `Kingdom`) from rendering (`Renderer3D` and 2D `Renderer`).
+          Clean modular JavaScript architecture separates simulation rules (<code>World</code>, <code>CharacterAI</code>, <code>Combat</code>, <code>Kingdom</code>) from rendering (<code>Renderer3D</code> and 2D <code>Renderer</code>).
         </p>
         <div class="grid-2">
           <div class="card">
             <h3>One-Way Sim → View Pipeline</h3>
             <p>
-              Simulation runs at a fixed `20 Hz` tick (`SIM_STEP = 1/20`) and never imports `three` or touches `<canvas>` state. Both renderers read interpolated agent transforms cleanly through `RendererBridge` (3D) or direct viewport culling (2D).
+              Simulation runs at a fixed <code>20 Hz</code> tick (<code>SIM_STEP = 1/20</code>) and never imports <code>three</code> or touches <code>&lt;canvas&gt;</code> state. Both renderers read interpolated agent transforms cleanly through <code>RendererBridge</code> (3D) or direct viewport culling (2D).
             </p>
           </div>
           <div class="card">
             <h3>Bake Once, Draw Cheaply</h3>
             <p>
-              Character silhouettes, faces, islands, and combat damage popups bake into capped LRU atlases (`< 40 MB` in 2D; `~24 MB` VRAM estimate in 3D), while spatial hashes and `Tier 0–3` agent scheduling keep offscreen islands fast.
+              Character silhouettes, faces, islands, and combat damage popups bake into capped LRU atlases (<code>&lt; 40 MB</code> in 2D; <code>~24 MB</code> VRAM estimate in 3D), while spatial hashes and <code>Tier 0–3</code> agent scheduling keep offscreen islands fast.
             </p>
           </div>
         </div>
@@ -368,8 +369,8 @@ python -m http.server 8080
         </p>
         <div class="hero-actions" style="justify-content: flex-start; margin-bottom: 0;">
           <a class="btn-primary" href="https://github.com/TejasTechluxverse7/septalis-living-world">GitHub Repository</a>
-          <a class="btn-secondary" href="https://github.com/TejasTechluxverse7/septalis-living-world/discussions">Discussions</a>
           <a class="btn-secondary" href="https://github.com/TejasTechluxverse7/septalis-living-world/issues">Report an Issue</a>
+          <a class="btn-secondary" href="mailto:tejasvilas04@gmail.com">Contact Maintainer</a>
         </div>
       </div>
     </section>
@@ -386,6 +387,7 @@ python -m http.server 8080
         <a href="https://github.com/TejasTechluxverse7/septalis-living-world/blob/main/LICENSE">License (MIT)</a>
         <a href="https://github.com/TejasTechluxverse7/septalis-living-world/blob/main/CREDITS.md">Credits</a>
         <a href="https://github.com/TejasTechluxverse7/septalis-living-world/blob/main/CONTRIBUTING.md">Contributing</a>
+        <a href="mailto:tejasvilas04@gmail.com">Contact</a>
       </div>
     </div>
   </footer>

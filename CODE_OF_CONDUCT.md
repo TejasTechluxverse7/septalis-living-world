@@ -26,7 +26,7 @@ Project maintainers are responsible for clarifying and enforcing our standards o
 
 ## Scope & Contact
 
-This Code of Conduct applies within all project spaces (issues, pull requests, discussions, and community channels). Instances of unacceptable behavior may be reported through [GitHub Issues](https://github.com/TejasTechluxverse7/septalis-living-world/issues) or GitHub's private **"Report a vulnerability / contact maintainer"** option under the repository's **Security** tab (for forks, configure private vulnerability reporting or Issues as your maintainer contact).
+This Code of Conduct applies within all project spaces (issues, pull requests, email, and community channels). Instances of unacceptable behavior may be reported directly to the maintainer at **[tejasvilas04@gmail.com](mailto:tejasvilas04@gmail.com)**, via [GitHub Issues](https://github.com/TejasTechluxverse7/septalis-living-world/issues), or through GitHub's private **"Report a vulnerability / contact maintainer"** option under the repository's [Security tab](https://github.com/TejasTechluxverse7/septalis-living-world/security).
 
 ## Attribution
 
