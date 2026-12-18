@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Septalis Art Pipeline Test Suite — Busts, True-Size Sprites &amp; Expressions</title>
+  <style>
+    :root {
+      --bg: #0c1428;
+      --card: rgba(20, 32, 60, 0.88);
+      --border: rgba(253, 224, 71, 0.28);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #fde047;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: radial-gradient(circle at top, #1b2f5e, #0c1428 70%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-family: Georgia, serif; font-size: 20px; color: var(--accent); }
+    .meta { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .mem-pill {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      color: #bae6fd;
+      font-size: 12px;
+      font-family: Consolas, monospace;
+    }
+    .mem-pill.ok { border-color: rgba(74, 222, 128, 0.55); color: #bbf7d0; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button, select {
+      background: #2563eb;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.25);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    button.sec, select { background: rgba(30, 41, 59, 0.92); }
+    button.active { background: #b45309; border-color: #fde047; color: #fef08a; }
+    section {
+      margin-bottom: 24px;
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    h2 {
+      margin: 0 0 12px 0;
+      font-family: Georgia, serif;
+      font-size: 16px;
+      color: #7dd3fc;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    /* True-pixel-size side-by-side showcase: never shrink 96 / 192 / 256 canvases inside narrow cards */
+    .species-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .species-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .species-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .species-head strong { font-size: 14px; color: #fef08a; }
+    .species-head span { font-size: 11.5px; color: #94a3b8; }
+    .sprite-trio {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: flex-end;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .slot-box {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+    .slot-box canvas {
+      display: block;
+      flex-shrink: 0;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: #172747;
+      image-rendering: auto;
+    }
+    .slot-label {
+      font-size: 11px;
+      color: #cbd5e1;
+      font-family: Consolas, monospace;
+    }
+    /* 14-expression 128px head-only row */
+    .expr-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: flex-start;
+    }
+    .expr-cell {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+      flex: 0 0 auto;
+    }
+    .expr-cell canvas {
+      display: block;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: #172747;
+      image-rendering: auto;
+    }
+    .expr-cell strong {
+      display: block;
+      margin-top: 6px;
+      font-size: 12px;
+      color: #fef08a;
+    }
+    .grid-monsters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+      flex: 0 0 auto;
+    }
+    .card canvas {
+      display: block;
+      margin: 0 auto 6px;
+      border-radius: 8px;
+      background: #172747;
+      image-rendering: auto;
+    }
+    .card strong { display: block; font-size: 12.5px; color: #fef08a; }
+    .card span { font-size: 11px; color: var(--muted); }
+    .hero-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: flex-start;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>The World of Septalis — Art &amp; Bust QA Harness</h1>
+      <div id="route-status" class="meta">Initializing procedural PaperDoll &amp; PortraitRenderer...</div>
+      <div id="memory-breakdown" class="mem-pill">Measuring baked memory per category...</div>
+    </div>
+    <div class="controls">
+      <button type="button" id="btn-sun-left">Sun Left</button>
+      <button type="button" id="btn-sun-right" class="sec">Sun Right</button>
+      <button type="button" id="btn-anim-toggle" class="sec">Walk / Pose Anim</button>
+      <button type="button" id="btn-zoom-2x" class="sec">2x Zoom: OFF</button>
+      <button type="button" id="btn-bench-187" class="sec">Benchmark 187-Pop &amp; 60s LRU</button>
+      <button type="button" onclick="window.location.href='./index.html'">Back to Simulation</button>
+    </div>
+  </header>
+
+  <section>
+    <h2>
+      <span>1. 14-Expression Row (128×128 Head-Only Crop + Live Blink)</span>
+      <label style="font-size:12px;color:#e2e8f0;font-family:sans-serif;">
+        Species:
+        <select id="expr-species-select"></select>
+      </label>
+    </h2>
+    <div id="expression-grid" class="expr-grid"></div>
+  </section>
+
+  <section>
+    <h2>2. All Species True-Size Side-by-Side: Mid (96×128) · Close (192×256) · Portrait Bust (256×256)</h2>
+    <div id="species-grid" class="species-stack"></div>
+  </section>
+
+  <section id="sec-demon-king">
+    <h2>3. Demon King Malakor — 512px Cut-In &amp; 8 Story Expressions</h2>
+    <div class="hero-row">
+      <div class="card" style="text-align:center;">
+        <canvas id="dk-cutin"></canvas>
+        <strong>512px Boss Cut-In</strong>
+        <span>DemonKing · Gold-Tipped Horns · Coat &amp; Halberd</span>
+      </div>
+      <div id="dk-expr-grid" class="expr-grid" style="flex:1;"></div>
+    </div>
+  </section>
+
+  <section id="sec-party-world">
+    <h2>4. Party Group Shot, Ornate World Art &amp; Monsters</h2>
+    <div class="hero-row" style="margin-bottom:14px;">
+      <div class="card">
+        <canvas id="party-shot"></canvas>
+        <strong>Party Portrait Group Composition</strong>
+        <span>Varied Proportions &amp; Vista Sea Terrace</span>
+      </div>
+      <div class="card">
+        <canvas id="world-art-sample"></canvas>
+        <strong>Ornate Sun, Volumetric Clouds &amp; Coastal Architecture</strong>
+        <span>Cerulean Sea · Filigree Rays · Terracotta Roofs</span>
+      </div>
+    </div>
+    <div id="monster-grid" class="grid-monsters"></div>
+  </section>
+
+  <script type="module">
+    import { SpriteFactory } from './src/SpriteFactory.js';
+    import { EXPRESSIONS, DEMON_KING_EXPRESSIONS } from './src/art/FaceRig.js';
+    import { drawHighDetailMonster } from './src/art/PaperDoll.js';
+    import { SPECIES_PROPORTIONS } from './src/art/ArtBible.js';
+    import { drawPortraitBust, drawFaceCrop, drawCutInPortrait, drawPartyGroupShot } from './src/art/PortraitRenderer.js';
+    import { bakeOrnateSunFiligree, bakeVolumetricCloud, drawMediterraneanVilla } from './src/art/WorldArt.js';
+    import { MONSTERS } from './src/data/monsters.js';
+
+    const dprScale = Math.min(window.devicePixelRatio || 1, 1.5);
+    const factory = new SpriteFactory(64);
+    let sunHoriz = -0.35;
+    let animating = false;
+    let zoom2x = false;
+    let animTime = 0;
+
+    function sizeCanvas(cv, cssW, cssH) {
+      const dispW = zoom2x ? cssW * 2 : cssW;
+      const dispH = zoom2x ? cssH * 2 : cssH;
+      cv.width = Math.round(cssW * dprScale);
+      cv.height = Math.round(cssH * dprScale);
+      cv.style.width = `${dispW}px`;
+      cv.style.height = `${dispH}px`;
+      cv.style.imageRendering = 'auto';
+      return { cssW, cssH };
+    }
+
+    const ALL_VARIANTS = [
+      { label: 'Human (Adventurer)', ent: { id: 101, name: 'Alden', species: 'Human', alignment: 'peaceful', role: 'Warrior', adv: { classKey: 'Warrior', rank: 'B' }, mood: 'Content' } },
+      { label: 'Human (King Aldric)', ent: { id: 102, name: 'King Aldric Sol', species: 'Human', alignment: 'peaceful', role: 'Ruler', kingdomId: 'valoria', mood: 'Noble' } },
+      { label: 'Elf (Archer)', ent: { id: 103, name: 'Lyra Silverleaf', species: 'Elf', alignment: 'peaceful', role: 'Archer', adv: { classKey: 'Archer', rank: 'A' }, mood: 'Calm' } },
+      { label: 'Goblin (Tinkerer)', ent: { id: 104, name: 'Pip Crankbolt', species: 'Goblin', alignment: 'peaceful', role: 'Tinkerer', mood: 'Joyful' } },
+      { label: 'Goblin (Raider)', ent: { id: 105, name: 'Snarl Fangtooth', species: 'Goblin', alignment: 'harmful', role: 'Raider', kind: 'Goblin', mood: 'Hostile' } },
+      { label: 'Orc (Warrior)', ent: { id: 106, name: 'Krag Ironjaw', species: 'Orc', alignment: 'peaceful', role: 'Warrior', mood: 'Proud' } },
+      { label: 'Orc (Hostile Brute)', ent: { id: 107, name: 'Ruk Bloodaxe', species: 'Orc', alignment: 'harmful', role: 'Brute', kind: 'HostileOrc', mood: 'Angry' } },
+      { label: 'Demihuman (Fox Scout)', ent: { id: 108, name: 'Rina Kitsune', species: 'Demihuman', alignment: 'peaceful', role: 'Scout', mood: 'Joyful' } },
+      { label: 'Fairy (Petal Sprite)', ent: { id: 109, name: 'Lumi Dewpetal', species: 'Fairy', alignment: 'peaceful', role: 'Sprite', mood: 'Joyful' } },
+      { label: 'Dwarf (Master Smith)', ent: { id: 110, name: 'Bram Forgeheart', species: 'Dwarf', alignment: 'peaceful', role: 'Smith', mood: 'Focused' } },
+      { label: 'Merfolk (Reef Fisher)', ent: { id: 111, name: 'Nerida Pearlshell', species: 'Merfolk', alignment: 'peaceful', role: 'Fisher', currentIslandId: 'coralcrest', mood: 'Calm' } },
+      { label: 'Demon (Vexil Mage)', ent: { id: 112, name: 'Vexil Abyssborne', species: 'Demon', alignment: 'harmful', role: 'Mage', adv: { classKey: 'Mage', rank: 'A' }, mood: 'Tense' } },
+      { label: 'Demon King Malakor', ent: { id: 9999, name: 'Demon King Malakor', species: 'DemonKing', isDemonKing: true, alignment: 'harmful', role: 'Ruler', mood: 'Scheming' } }
+    ];
+
+    const speciesStack = document.getElementById('species-grid');
+    const exprSelect = document.getElementById('expr-species-select');
+    const exprGrid = document.getElementById('expression-grid');
+    const dkExprGrid = document.getElementById('dk-expr-grid');
+    const monsterGrid = document.getElementById('monster-grid');
+
+    // Populate species dropdown for 14-expression 128px head-only row (Default: Human)
+    ALL_VARIANTS.forEach((v, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = v.label;
+      if (idx === 0) opt.selected = true;
+      exprSelect.appendChild(opt);
+    });
+
+    const speciesPanels = ALL_VARIANTS.map(({ label, ent }) => {
+      const card = document.createElement('div');
+      card.className = 'species-card';
+      const prop = SPECIES_PROPORTIONS[ent.species] || SPECIES_PROPORTIONS.Human;
+      const totalH = +(prop.headR * 2 + prop.torsoH + prop.legH).toFixed(1);
+      const legPct = Math.round((prop.legH / totalH) * 100);
+      const shRatio = +(prop.shoulderW / (prop.headR * 2)).toFixed(2);
+
+      const head = document.createElement('div');
+      head.className = 'species-head';
+      const title = document.createElement('strong');
+      title.textContent = `${label} — ${ent.name}`;
+      const info = document.createElement('span');
+      info.textContent = `Role: ${ent.role} | Alignment: ${ent.alignment} | Heads: ${prop.heads} (${totalH}u) | Legs: ${legPct}% | Shoulders: ${shRatio}x headW`;
+      head.append(title, info);
+
+      const trio = document.createElement('div');
+      trio.className = 'sprite-trio';
+
+      // True Pixel Size: Mid (96x128) | Close (192x256) | Portrait Bust (256x256)
+      const midWrap = document.createElement('div');
+      midWrap.className = 'slot-box';
+      const midCv = document.createElement('canvas');
+      sizeCanvas(midCv, 96, 128);
+      const midLbl = document.createElement('span');
+      midLbl.className = 'slot-label';
+      midLbl.textContent = 'Mid (96×128)';
+      midWrap.append(midCv, midLbl);
+
+      const closeWrap = document.createElement('div');
+      closeWrap.className = 'slot-box';
+      const closeCv = document.createElement('canvas');
+      sizeCanvas(closeCv, 192, 256);
+      const closeLbl = document.createElement('span');
+      closeLbl.className = 'slot-label';
+      closeLbl.textContent = 'Close (192×256)';
+      closeWrap.append(closeCv, closeLbl);
+
+      const portWrap = document.createElement('div');
+      portWrap.className = 'slot-box';
+      const portCv = document.createElement('canvas');
+      sizeCanvas(portCv, 256, 256);
+      const portLbl = document.createElement('span');
+      portLbl.className = 'slot-label';
+      portLbl.textContent = 'Portrait Bust (256×256)';
+      portWrap.append(portCv, portLbl);
+
+      trio.append(midWrap, closeWrap, portWrap);
+      card.append(head, trio);
+      speciesStack.appendChild(card);
+
+      return { ent, midCv, closeCv, portCv };
+    });
+
+    const exprCanvases = EXPRESSIONS.map((expr) => {
+      const cell = document.createElement('div');
+      cell.className = 'expr-cell';
+      const cv = document.createElement('canvas');
+      sizeCanvas(cv, 128, 128);
+      const lbl = document.createElement('strong');
+      lbl.textContent = expr;
+      cell.append(cv, lbl);
+      exprGrid.appendChild(cell);
+      return { expr, cv, ctx: cv.getContext('2d') };
+    });
+
+    const dkEnt = ALL_VARIANTS[ALL_VARIANTS.length - 1].ent;
+    const dkCanvases = DEMON_KING_EXPRESSIONS.map((ex) => {
+      const cell = document.createElement('div');
+      cell.className = 'expr-cell';
+      const cv = document.createElement('canvas');
+      sizeCanvas(cv, 144, 144);
+      const lbl = document.createElement('strong');
+      lbl.textContent = ex;
+      cell.append(cv, lbl);
+      dkExprGrid.appendChild(cell);
+      return { ex, cv, ctx: cv.getContext('2d') };
+    });
+
+    const dkCut = document.getElementById('dk-cutin');
+    sizeCanvas(dkCut, 320, 320);
+
+    const partyCv = document.getElementById('party-shot');
+    sizeCanvas(partyCv, 480, 270);
+
+    const worldCv = document.getElementById('world-art-sample');
+    sizeCanvas(worldCv, 380, 220);
+
+    const monsterPanels = Object.entries(MONSTERS).map(([k, def]) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const cv = document.createElement('canvas');
+      sizeCanvas(cv, 112, 112);
+      const lbl = document.createElement('strong');
+      lbl.textContent = def.name;
+      const sub = document.createElement('span');
+      sub.textContent = `Tier ${def.tier} · ATK ${def.atk}`;
+      card.append(cv, lbl, sub);
+      monsterGrid.appendChild(card);
+      return { k, def, cv, ctx: cv.getContext('2d') };
+    });
+
+    function renderWorldArt() {
+      const wCtx = worldCv.getContext('2d');
+      wCtx.save();
+      wCtx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
+      const grad = wCtx.createLinearGradient(0, 0, 0, 220);
+      grad.addColorStop(0, '#2e70b8');
+      grad.addColorStop(0.55, '#60b8df');
+      grad.addColorStop(1, '#1d6996');
+      wCtx.fillStyle = grad;
+      wCtx.fillRect(0, 0, 380, 220);
+
+      const sunCanvas = bakeOrnateSunFiligree((w, h) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        return c;
+      });
+      wCtx.drawImage(sunCanvas, 18, 4, 86, 86);
+
+      const clCanvas = bakeVolumetricCloud((w, h) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        return c;
+      }, 2, 'day');
+      wCtx.drawImage(clCanvas, 155, 12, 160, 82);
+
+      wCtx.fillStyle = '#73ab59';
+      wCtx.strokeStyle = '#3f5f35';
+      wCtx.lineWidth = 2;
+      wCtx.beginPath();
+      wCtx.ellipse(220, 178, 138, 42, 0, 0, Math.PI * 2);
+      wCtx.fill();
+      wCtx.stroke();
+
+      wCtx.save();
+      wCtx.translate(155, 155);
+      drawMediterraneanVilla(wCtx, { w: 40, h: 32, roofHex: '#d8825b', balcony: true });
+      wCtx.translate(82, 6);
+      drawMediterraneanVilla(wCtx, { w: 44, h: 28, roofHex: '#4479a6', balcony: false });
+      wCtx.restore();
+      wCtx.restore();
+    }
+
+    function applyZoomSizing() {
+      speciesPanels.forEach((p) => {
+        sizeCanvas(p.midCv, 96, 128);
+        sizeCanvas(p.closeCv, 192, 256);
+        sizeCanvas(p.portCv, 256, 256);
+      });
+      exprCanvases.forEach((e) => sizeCanvas(e.cv, 128, 128));
+      dkCanvases.forEach((d) => sizeCanvas(d.cv, 144, 144));
+      sizeCanvas(dkCut, 320, 320);
+      sizeCanvas(partyCv, 480, 270);
+      sizeCanvas(worldCv, 380, 220);
+      monsterPanels.forEach((m) => sizeCanvas(m.cv, 112, 112));
+      renderAll();
+    }
+
+    function updateMemoryUI(extraNote = '') {
+      const stats = factory.getRouteStats();
+      const mem = factory.getMemoryReport();
+      document.getElementById('route-status').textContent =
+        `ArtProvider Ready | DPR Cap: ${dprScale}x | Sheets: ${stats.sheetsLoaded} | Portraits: ${stats.portraitsLoaded} | Procedural Fallbacks: ${stats.fallbackCount}`;
+      const memEl = document.getElementById('memory-breakdown');
+      memEl.textContent =
+        `Memory (<40 MB target) → Portraits: ${mem.portraitsMB} MB | Close (192px, ${mem.closeVariants} active): ${mem.closeMB} MB | Mid (96px, ${mem.cachedVariants} variants): ${mem.midMB} MB | Atlas (Hair+Face+Mon): ${mem.atlasMB} MB | Total: ${mem.totalMB} MB${extraNote}`;
+      memEl.className = mem.totalMB < 40 ? 'mem-pill ok' : 'mem-pill';
+    }
+
+    function renderAll() {
+      const exprEnt = ALL_VARIANTS[Number(exprSelect.value) || 0].ent;
+
+      speciesPanels.forEach(({ ent, midCv, closeCv, portCv }) => {
+        ent.isMoving = animating;
+        ent.walkPhase = animating ? animTime * 7 : 0;
+
+        // 1. Mid (96x128 true pixel frame)
+        const mCtx = midCv.getContext('2d');
+        mCtx.save();
+        mCtx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
+        mCtx.clearRect(0, 0, 96, 128);
+        factory.drawBakedSpritePreview(mCtx, ent, 96, 128, animTime, sunHoriz, 'mid');
+        mCtx.restore();
+
+        // 2. Close (192x256 true pixel frame)
+        const cCtx = closeCv.getContext('2d');
+        cCtx.save();
+        cCtx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
+        cCtx.clearRect(0, 0, 192, 256);
+        factory.drawBakedSpritePreview(cCtx, ent, 192, 256, animTime, sunHoriz, 'close');
+        cCtx.restore();
+
+        // 3. True Bust Portrait (256x256)
+        const pCtx = portCv.getContext('2d');
+        drawPortraitBust(pCtx, ent, animTime, 256, { sunHoriz, dprScale });
+      });
+
+      // 14-Expression 128x128 Head-Only Row (shows live blinking!)
+      exprCanvases.forEach((ec) => {
+        drawFaceCrop(ec.ctx, exprEnt, animTime, 128, {
+          forcedExpression: ec.expr,
+          allowBlink: true,
+          sunHoriz,
+          dprScale
+        });
+      });
+
+      // Demon King Cut-In & 8 expressions
+      const dkCtx = dkCut.getContext('2d');
+      dkCtx.save();
+      dkCtx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
+      drawCutInPortrait(dkCtx, dkEnt, 'OBSIDIAN ECLIPSE', animTime, 320, 320);
+      dkCtx.restore();
+
+      dkCanvases.forEach((dc) => {
+        drawPortraitBust(dc.ctx, dkEnt, animTime, 144, {
+          forcedExpression: dc.ex,
+          allowBlink: true,
+          sunHoriz,
+          dprScale
+        });
+      });
+
+      const pCtx = partyCv.getContext('2d');
+      pCtx.save();
+      pCtx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
+      drawPartyGroupShot(pCtx, [
+        ALL_VARIANTS[0].ent,
+        ALL_VARIANTS[2].ent,
+        ALL_VARIANTS[7].ent,
+        ALL_VARIANTS[3].ent,
+        ALL_VARIANTS[8].ent
+      ], animTime, 480, 270);
+      pCtx.restore();
+
+      renderWorldArt();
+
+      monsterPanels.forEach((mp) => {
+        const ctx = mp.ctx;
+        ctx.save();
+        ctx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
+        ctx.clearRect(0, 0, 112, 112);
+        const mScale = mp.k === 'HostileOrc' ? 0.50 : mp.k === 'DemonGeneral' ? 0.52 : (mp.k === 'DemonKnight' || mp.k === 'Imp' || mp.k === 'GoblinArcher') ? 0.58 : 0.72;
+        ctx.translate(56, 102);
+        ctx.scale(mScale, mScale);
+        drawHighDetailMonster(ctx, mp.k, mp.def, (animTime * 2 | 0) & 1, sunHoriz <= 0 ? 'left' : 'right');
+        ctx.restore();
+      });
+
+      updateMemoryUI();
+    }
+
+    document.getElementById('btn-sun-left').onclick = () => { sunHoriz = -0.5; renderAll(); };
+    document.getElementById('btn-sun-right').onclick = () => { sunHoriz = 0.5; renderAll(); };
+    document.getElementById('btn-anim-toggle').onclick = () => {
+      animating = !animating;
+      document.getElementById('btn-anim-toggle').classList.toggle('active', animating);
+    };
+    document.getElementById('btn-zoom-2x').onclick = () => {
+      zoom2x = !zoom2x;
+      const btn = document.getElementById('btn-zoom-2x');
+      btn.textContent = `2x Zoom: ${zoom2x ? 'ON' : 'OFF'}`;
+      btn.classList.toggle('active', zoom2x);
+      applyZoomSizing();
+    };
+    exprSelect.onchange = () => renderAll();
+
+    document.getElementById('btn-bench-187').onclick = () => {
+      const spList = ['Human', 'Elf', 'Orc', 'Demihuman', 'Fairy', 'Dwarf', 'Merfolk', 'Demon'];
+      const dummyCtx = document.createElement('canvas').getContext('2d');
+      for (let i = 1; i <= 187; i++) {
+        const c = {
+          id: i,
+          species: spList[i % spList.length],
+          alignment: spList[i % spList.length] === 'Demon' && i % 4 !== 0 ? 'harmful' : 'peaceful',
+          role: i % 10 === 0 ? 'Ruler' : i % 4 === 0 ? 'Adventurer' : null,
+          adv: i % 4 === 0 ? { classKey: 'Warrior', rank: 'D' } : null
+        };
+        factory.drawCharacter(dummyCtx, c, 0, 0, animTime + 1, sunHoriz, i <= 2 ? 'close' : 'mid', 0.5, false);
+      }
+      const before = factory.getMemoryReport().totalMB;
+      const evicted = factory.procedural.pruneUnused(animTime + 62, 60);
+      const after = factory.getMemoryReport().totalMB;
+      updateMemoryUI(` | 187-Pop Peak: ${before} MB → After 60s LRU Prune: ${after} MB (evicted ${evicted})`);
+    };
+
+    // Always run a light tick so live blink in the 14-expression 128px row is visibly animated!
+    let lastRender = performance.now();
+    function tick(now) {
+      const dt = (now - lastRender) / 1000;
+      if (dt >= (animating ? 0.05 : 0.08)) {
+        animTime += dt;
+        lastRender = now;
+        if (animating) {
+          renderAll();
+        } else {
+          // Live blink update on 14-expression row without redundant full-page redraw
+          const exprEnt = ALL_VARIANTS[Number(exprSelect.value) || 0].ent;
+          exprCanvases.forEach((ec) => {
+            drawFaceCrop(ec.ctx, exprEnt, animTime, 128, {
+              forcedExpression: ec.expr,
+              allowBlink: true,
+              sunHoriz,
+              dprScale
+            });
+          });
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+
+    renderAll();
+    if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

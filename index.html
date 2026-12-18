@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The World of Septalis — Autonomous Living World Simulation</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="world-canvas" aria-label="The World of Septalis simulation canvas"></canvas>
+
+    <!-- Loading Progress Overlay while islands & anime sprite atlases bake across frames -->
+    <div id="loading-overlay" class="loading-overlay">
+      <div class="loading-card glass-panel">
+        <div class="loading-crest" aria-hidden="true">☀</div>
+        <h2>The World of Septalis</h2>
+        <p id="loading-status">Painting the nine islands...</p>
+        <div class="loading-track">
+          <div id="loading-bar-fill" class="loading-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fallback notice if opened directly over file:// where ES modules are blocked by CORS -->
+    <div id="file-protocol-warning" class="file-warning" hidden>
+      <h2>Local Server Required for ES Modules</h2>
+      <p>Browsers block ES module imports over <code>file://</code>. Run <code>start.bat</code> in this folder (or <code>python -m http.server 8000</code>) and open <code>http://localhost:8000</code>.</p>
+    </div>
+
+    <!-- Top Control Bar -->
+    <header class="top-bar glass-panel">
+      <div class="brand">
+        <span class="sun-crest" aria-hidden="true">☀</span>
+        <div>
+          <h1 class="title">The World of Septalis</h1>
+          <div id="world-clock" class="clock">Day 1 · Morning · 09:00</div>
+        </div>
+      </div>
+
+      <div class="playback-controls" role="group" aria-label="Simulation speed">
+        <button type="button" class="ctrl-btn" data-speed="0" title="Pause / Resume (Space)">⏸</button>
+        <button type="button" class="ctrl-btn active" data-speed="1">1x</button>
+        <button type="button" class="ctrl-btn" data-speed="2">2x</button>
+        <button type="button" class="ctrl-btn" data-speed="5">5x</button>
+      </div>
+
+      <label class="sun-control" title="Scrub the Sun of Septalis">
+        <span>Sun</span>
+        <input id="sun-slider" type="range" min="0" max="0.999" step="0.002" value="0.38" />
+      </label>
+
+      <div class="right-controls">
+        <label class="quality-wrap" title="Scenic Camera Vistas">
+          <span>Vista</span>
+          <select id="vista-select">
+            <option value="">Free Camera</option>
+          </select>
+        </label>
+        <label class="quality-wrap" title="Render Quality">
+          <span>Quality</span>
+          <select id="quality-select">
+            <option value="auto" selected>Auto</option>
+            <option value="high">High</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <div id="world-stats" class="stats-pill">168 Souls · 60 FPS</div>
+        <button type="button" id="btn-party-portrait" class="ctrl-btn" title="Party Group Shot">📸 Party</button>
+        <button type="button" id="btn-narrate-world" class="ctrl-btn" title="Hear Voice Guide About the World &amp; Races">🌍 Narrate</button>
+        <button type="button" id="btn-voice-toggle" class="ctrl-btn" title="Toggle Spoken Narrator &amp; Character Voice">🎙 Voice: ON</button>
+        <button type="button" id="btn-mute" class="ctrl-btn" title="Mute / Unmute Audio">🔊 Sound</button>
+        <button type="button" id="btn-mode-toggle" class="mode-btn">👁 God Mode (Tab)</button>
+        <button type="button" id="btn-save-now" class="ctrl-btn" title="Manual Save">💾 Save</button>
+        <button type="button" id="btn-replay-intro" class="ctrl-btn" title="Replay Opening Cinematic">🎬</button>
+        <button type="button" id="btn-settings" class="ctrl-btn" title="Settings">⚙</button>
+        <button type="button" id="btn-god-toggle" class="god-btn">✨ God Mode</button>
+      </div>
+    </header>
+
+    <!-- Invasion Red Alert Banner -->
+    <div id="invasion-alert-banner" class="alert-banner">⚠ Alert</div>
+
+    <!-- Anime Episode Title Card -->
+    <div id="episode-card" class="episode-card glass-panel">
+      <div id="episode-title" class="episode-title">Episode 1</div>
+      <div id="episode-teaser" class="episode-teaser">Next Episode...</div>
+    </div>
+
+    <!-- Special Move 512px Cut-In Banner -->
+    <div id="cutin-overlay" class="cutin-overlay">
+      <canvas id="cutin-portrait" width="512" height="512"></canvas>
+      <div id="cutin-move-name" class="cutin-move-name">ULTIMATE</div>
+    </div>
+
+    <!-- Quest Complete Fanfare & Step Toast -->
+    <div id="quest-fanfare" class="quest-fanfare">✦ QUEST COMPLETE ✦</div>
+    <div id="quest-toast" class="quest-toast">Objective Updated</div>
+    <div id="voice-subtitle" class="voice-subtitle">🎙 Speaking...</div>
+    <button type="button" id="audio-unlock-pill" class="audio-unlock-pill">🔊 Click anywhere or click here to enable Sound &amp; Voice</button>
+
+    <!-- F3 Debug Diagnostics Overlay -->
+    <aside id="debug-overlay" class="debug-overlay glass-panel" aria-label="Debug Diagnostics">
+      <div class="debug-head"><strong>⚙ Septalis Debug (F3)</strong></div>
+      <pre id="debug-body" class="debug-body"></pre>
+      <div class="debug-actions">
+        <button type="button" id="dbg-test-fight" class="primary-btn">⚔ Test Fight (5 Goblins)</button>
+        <button type="button" id="dbg-auto-adv" class="secondary-btn">🤖 Toggle Auto (T)</button>
+        <button type="button" id="dbg-click-move" class="secondary-btn">🧭 Click-to-Move</button>
+        <button type="button" id="dbg-fill-res" class="secondary-btn">⚡ Test Resonance</button>
+      </div>
+    </aside>
+
+    <!-- F4 Voice Debug Diagnostics Overlay -->
+    <aside id="voice-debug-overlay" class="voice-debug-overlay glass-panel" aria-label="Voice Debug Panel">
+      <div class="debug-head"><strong>🎙 Voice Director Debug (F4)</strong></div>
+      <pre id="voice-debug-body" class="debug-body"></pre>
+      <div class="debug-actions">
+        <button type="button" id="dbg-voice-test" class="primary-btn">🔊 Test Narrator</button>
+        <button type="button" id="dbg-voice-cancel" class="secondary-btn">⏹ Stop Speech</button>
+      </div>
+    </aside>
+
+    <!-- God-Mode Popover Drawer -->
+    <section id="god-drawer" class="god-drawer glass-panel" aria-label="God-Mode World Tools">
+      <div class="god-section">
+        <h3>Spawn Soul</h3>
+        <div class="god-row">
+          <select id="spawn-species" aria-label="Species"></select>
+          <select id="spawn-island" aria-label="Island"></select>
+        </div>
+        <div class="god-row">
+          <select id="spawn-align" aria-label="Alignment">
+            <option value="default">Natural Alignment</option>
+            <option value="peaceful">Peaceful / Reformed</option>
+            <option value="harmful">Harmful / Chaotic</option>
+          </select>
+          <button type="button" id="btn-spawn-char" class="primary-btn">Spawn &amp; Focus</button>
+        </div>
+      </div>
+      <div class="god-divider"></div>
+      <div class="god-section">
+        <h3>World Events &amp; Cosmos</h3>
+        <div class="god-actions">
+          <button type="button" id="btn-trigger-festival" class="event-btn festival">🎉 Concordia Festival</button>
+          <button type="button" id="btn-trigger-incursion" class="event-btn incursion">🔥 Demon Incursion</button>
+          <button type="button" id="god-wyvern-raid" class="event-btn incursion">🐉 Trigger Wyvern Raid</button>
+          <button type="button" id="god-spawn-camp" class="event-btn">⛺ Spawn Monster Camp</button>
+          <button type="button" id="god-summon-more" class="event-btn">🌟 Summon Extra Hero</button>
+          <div class="god-row">
+            <button type="button" id="god-bless-kingdom" class="event-btn">☀ Bless Isle</button>
+            <button type="button" id="god-curse-kingdom" class="event-btn">🌑 Curse Isle</button>
+          </div>
+          <div class="god-row">
+            <button type="button" id="god-complete-quest" class="event-btn">📜 Finish Quest</button>
+            <button type="button" id="god-promote-char" class="event-btn">🏅 Promote Soul</button>
+          </div>
+          <div class="god-row">
+            <button type="button" id="god-advance-story" class="event-btn">📖 Next Chapter</button>
+            <button type="button" id="god-demon-cutin" class="event-btn incursion">👹 Demon King 512px</button>
+          </div>
+          <div class="god-row">
+            <button type="button" id="god-reset-world" class="event-btn">🔄 Reset World</button>
+            <button type="button" id="btn-reverse-sun" class="event-btn">↺ Reverse Sun</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right-Side Character Inspector -->
+    <aside id="inspector-panel" class="inspector-panel glass-panel" aria-label="Character Inspector">
+      <div class="insp-header">
+        <div class="insp-identity">
+          <canvas id="insp-portrait" class="insp-portrait" width="256" height="256" aria-label="Character anime portrait"></canvas>
+          <div>
+            <div class="insp-name-row">
+              <span id="insp-crest" class="species-dot"></span>
+              <h2 id="insp-name">Name</h2>
+            </div>
+            <div id="insp-sub" class="insp-sub">Species · Home</div>
+            <span id="insp-badge" class="badge peaceful">Peaceful</span>
+          </div>
+        </div>
+        <button type="button" id="btn-close-insp" class="icon-close" aria-label="Close Inspector">×</button>
+      </div>
+
+      <div id="insp-location" class="insp-location">Currently in Concordia</div>
+
+      <div id="insp-traits" class="trait-row"></div>
+
+      <div class="insp-status-grid">
+        <div class="status-box">
+          <span class="label">Mood</span>
+          <strong id="insp-mood">Content</strong>
+        </div>
+        <div class="status-box">
+          <span class="label">Active Goal</span>
+          <strong id="insp-goal">Wandering</strong>
+        </div>
+      </div>
+
+      <div class="thought-box">
+        <span class="thought-label">Inner Monologue</span>
+        <p id="insp-thought">"..."</p>
+      </div>
+
+      <div class="needs-list">
+        <div class="need-row"><span>Energy</span><div class="need-track"><div id="need-energy" class="need-fill"></div></div></div>
+        <div class="need-row"><span>Social</span><div class="need-track"><div id="need-social" class="need-fill"></div></div></div>
+        <div class="need-row"><span>Discovery</span><div class="need-track"><div id="need-curiosity" class="need-fill"></div></div></div>
+        <div class="need-row"><span>Purpose</span><div class="need-track"><div id="need-purpose" class="need-fill"></div></div></div>
+        <div class="need-row"><span>Hunger</span><div class="need-track"><div id="need-hunger" class="need-fill"></div></div></div>
+      </div>
+
+      <div id="insp-friends" class="insp-friends">No close friends yet</div>
+      <div id="insp-rpg-extra"></div>
+
+      <div class="insp-actions">
+        <button type="button" id="btn-follow" class="primary-btn">Follow (3rd-Person)</button>
+        <button type="button" id="btn-insp-voice" class="secondary-btn" title="Hear Voice Bio">🔊 Bio</button>
+        <button type="button" id="btn-insp-card" class="secondary-btn">Card</button>
+        <button type="button" id="btn-center" class="secondary-btn">Center</button>
+      </div>
+    </aside>
+
+    <!-- Third-Person Follow Caption HUD -->
+    <div id="follow-hud" class="follow-hud glass-panel">
+      <div class="follow-text">
+        <strong id="follow-title">3rd-Person View</strong>
+        <span id="follow-caption">...</span>
+      </div>
+      <button type="button" id="btn-exit-follow" class="secondary-btn">Exit (Esc)</button>
+    </div>
+
+    <!-- Bottom-Left Collapsible World Chronicle -->
+    <section id="chronicle-panel" class="chronicle-panel glass-panel" aria-label="World Chronicle">
+      <div class="chronicle-header">
+        <div class="chronicle-title-wrap">
+          <span class="chronicle-title">World Chronicle</span>
+          <span id="chronicle-count" class="count-pill">0</span>
+        </div>
+        <button type="button" id="btn-toggle-chronicle" class="collapse-btn" aria-label="Collapse Chronicle">▼</button>
+      </div>
+      <div id="chronicle-list" class="chronicle-list"></div>
+    </section>
+
+    <!-- Bottom-Right Minimap & Island Quick Jump -->
+    <div class="nav-corner">
+      <div id="island-jump-bar" class="island-jump-bar"></div>
+      <div class="minimap-wrap glass-panel">
+        <canvas id="minimap-canvas" width="198" height="132" title="Click or drag to pan camera"></canvas>
+      </div>
+    </div>
+
+    <!-- Player Mode HUD -->
+    <div id="player-hud" class="player-hud">
+      <div class="hero-card glass-panel">
+        <canvas id="hero-hud-portrait" width="256" height="256"></canvas>
+        <div class="hero-bars">
+          <strong id="hero-hud-title">Hero</strong>
+          <span id="hero-hud-meta" class="hero-meta">Lv.1</span>
+          <div class="bar-line"><span>HP</span><div class="bar-track"><div id="hero-hp-bar" class="bar-fill hp"></div></div><small id="hero-hp-txt">100</small></div>
+          <div class="bar-line"><span>MP</span><div class="bar-track"><div id="hero-mp-bar" class="bar-fill mp"></div></div><small id="hero-mp-txt">50</small></div>
+          <div class="bar-line"><span>RES</span><div class="bar-track"><div id="hero-res-bar" class="bar-fill res"></div></div><small id="hero-res-txt">0%</small></div>
+          <div class="bar-line"><span>XP</span><div class="bar-track"><div id="hero-xp-bar" class="bar-fill xp"></div></div></div>
+        </div>
+      </div>
+
+      <div class="quest-tracker glass-panel">
+        <div id="player-quest-tracker">No active quest</div>
+        <div id="player-compass" class="compass-line">🧭 Ready</div>
+        <div class="hud-shortcuts">
+          <button type="button" class="mini-hud-btn" data-hud-panel="quests">Quests (Q)</button>
+          <button type="button" class="mini-hud-btn" data-hud-panel="inventory">Bag/Cook (I)</button>
+          <button type="button" class="mini-hud-btn" data-hud-panel="status">Status (C)</button>
+          <button type="button" class="mini-hud-btn" data-hud-panel="party">Party (P)</button>
+          <button type="button" class="mini-hud-btn" data-hud-panel="map">Map (M)</button>
+          <button type="button" class="mini-hud-btn" data-hud-panel="dungeon">Dungeon</button>
+          <button type="button" id="btn-auto-adventure" class="mini-hud-btn">🤖 Auto: OFF (T)</button>
+        </div>
+      </div>
+
+      <div id="interact-prompt" class="interact-prompt glass-panel">E — Interact</div>
+
+      <div class="hotbar-wrap glass-panel">
+        <div id="skill-hotbar" class="skill-hotbar"></div>
+        <div class="controls-hint">WASD Move · Shift Run · Space Dodge · LMB Attack · RMB/F Guard · 1-4 Skills · R Resonance · T Auto · E Gather/Talk · Z Lock · F3 Debug · Tab Mode</div>
+      </div>
+    </div>
+
+    <!-- Opening Cinematic Letterbox HUD (Voiced Opening + Speaker Bust + Karaoke Subtitles + Beat Progress) -->
+    <div id="cinematic-hud" class="cinematic-hud">
+      <div class="cine-bar top">
+        <div class="cine-top-row">
+          <div id="cine-progress-dots" class="cine-progress-dots" aria-label="Opening beats progress"></div>
+          <div class="cine-top-actions">
+            <button type="button" id="btn-cine-prev" class="ctrl-btn" title="Previous Beat (←)">◀ Prev</button>
+            <button type="button" id="btn-cine-pause" class="ctrl-btn" title="Pause / Resume">⏸ Pause</button>
+            <button type="button" id="btn-cine-next-line" class="ctrl-btn" title="Skip Line (Space)">Skip Line ▶</button>
+            <button type="button" id="btn-cine-next-beat" class="ctrl-btn" title="Next Beat (→)">Next Beat ⏭</button>
+            <button type="button" id="btn-cine-skip" class="secondary-btn" title="Skip Opening (Esc)">Skip Opening (Esc)</button>
+          </div>
+        </div>
+        <div id="cine-skip-confirm" class="cine-skip-confirm" hidden>
+          <span>Skip the voiced opening tour and jump to the Summoning?</span>
+          <button type="button" id="btn-cine-confirm-skip" class="primary-btn">Yes, Skip Opening</button>
+          <button type="button" id="btn-cine-cancel-skip" class="secondary-btn">Keep Watching</button>
+        </div>
+      </div>
+
+      <div class="cine-bar bottom">
+        <div class="cine-main">
+          <canvas id="cine-speaker-portrait" class="cine-speaker-portrait" width="128" height="128" hidden></canvas>
+          <div class="cine-content">
+            <div class="cine-header-row">
+              <h2 id="cine-title">Septalis</h2>
+              <span id="cine-speaker-badge" class="cine-speaker-badge">Narrator</span>
+            </div>
+            <p id="cine-text" class="cine-subtitles"></p>
+            <span id="cine-caption" class="cine-caption" hidden></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Summoning Ritual Picker Modal -->
+    <div id="summon-modal" class="summon-modal">
+      <div class="summon-panel glass-panel">
+        <h2>✨ The Summoning Ritual of Concordia ✨</h2>
+        <p>Choose one of the three summoned travelers from beyond the sky to awaken as your playable Hero (the other two become autonomous allies &amp; rivals):</p>
+        <div id="summon-cards" class="summon-cards"></div>
+        <div class="summon-footer">
+          <label>Starting Class: <select id="summon-class-select"></select></label>
+          <button type="button" id="btn-confirm-summon" class="primary-btn">Awaken &amp; Begin Adventure</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Anime Visual Novel Dialogue Box -->
+    <div id="dialogue-box" class="dialogue-box glass-panel">
+      <canvas id="dlg-portrait" class="dlg-portrait" width="256" height="256"></canvas>
+      <div class="dlg-body">
+        <div class="dlg-head">
+          <strong id="dlg-speaker">Speaker</strong>
+          <div class="dlg-tools">
+            <button type="button" id="btn-dlg-auto" class="ctrl-btn">Auto</button>
+            <button type="button" id="btn-dlg-history" class="ctrl-btn">Log</button>
+            <button type="button" id="btn-dlg-skip" class="ctrl-btn">Skip</button>
+          </div>
+        </div>
+        <p id="dlg-text"></p>
+        <div id="dlg-choices" class="dlg-choices"></div>
+        <div class="dlg-foot">
+          <button type="button" id="btn-dlg-next" class="primary-btn">Next ▶</button>
+        </div>
+      </div>
+      <div id="dlg-history-panel" class="dlg-history-panel glass-panel"></div>
+    </div>
+
+    <!-- General Game Modal Backdrop (Quests, Status, Inventory, Party, Dungeon, Map, Settings) -->
+    <div id="game-modal-backdrop" class="game-modal-backdrop">
+      <div class="game-modal glass-panel">
+        <div class="game-modal-head">
+          <h3 id="game-modal-title">Panel</h3>
+          <button type="button" id="btn-game-modal-close" class="icon-close">×</button>
+        </div>
+        <div id="game-modal-body" class="game-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Title Screen Gate (Required for AudioContext & SpeechSynthesis Autoplay Unlock) -->
+    <div id="title-screen" class="title-screen">
+      <div class="title-card glass-panel">
+        <div class="loading-crest">☀</div>
+        <h1>The World of Septalis</h1>
+        <p>Living Anime Ocean World — Every soul walks by free will beneath one golden sun.</p>
+        <div class="title-actions">
+          <button type="button" id="btn-new-game" class="primary-btn">▶ Begin Journey (Voiced Opening)</button>
+          <button type="button" id="btn-continue-game" class="primary-btn" disabled hidden>Continue Saved World</button>
+          <div class="title-sub-row">
+            <button type="button" id="btn-title-settings" class="secondary-btn">⚙ Voice &amp; Subtitles Settings</button>
+            <button type="button" id="btn-new-game-skip" class="secondary-btn">Quick Start (Skip Tour)</button>
+          </div>
+        </div>
+        <div id="title-voice-settings" class="title-voice-settings" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('file-protocol-warning').hidden = false;
+    }
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
