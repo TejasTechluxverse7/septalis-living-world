@@ -274,10 +274,14 @@ export class VoiceDirector {
     return this.speakerVoices.get(profile.speaker) || this.speakerVoices.get(profile.species) || this.narratorVoice || this.voices[0];
   }
 
-  unlockSpeech() {
-    this.audio?.unlock();
-    if (!this.supported) return false;
+  unlockSpeech({ skipAudioUnlock = false } = {}) {
+    if (this._unlockingSpeech || this.speechUnlocked) return this.speechUnlocked;
+    this._unlockingSpeech = true;
     try {
+      if (!skipAudioUnlock && this.audio && !this.audio.unlocked) {
+        this.audio.unlock();
+      }
+      if (!this.supported) return false;
       this._initVoices();
       const synth = window.speechSynthesis;
       // Silent empty utterance inside user gesture satisfies browser SpeechSynthesis gate
@@ -289,11 +293,13 @@ export class VoiceDirector {
     } catch (err) {
       this.lastError = String(err?.message || err);
       return false;
+    } finally {
+      this._unlockingSpeech = false;
     }
   }
 
   onUserUnlock() {
-    this.unlockSpeech();
+    this.unlockSpeech({ skipAudioUnlock: true });
   }
 
   getEffectiveVolume(profile = null) {

@@ -109,46 +109,60 @@ export class AudioManager {
 
   unlock() {
     if (typeof window === 'undefined') return false;
+    if (this._unlocking || (this.unlocked && this.ctx?.state === 'running')) {
+      return this.unlocked;
+    }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return false;
 
-    if (!this.ctx) {
-      this.ctx = new AudioCtx();
-      this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.value = -14;
-      this.compressor.knee.value = 18;
-      this.compressor.ratio.value = 6;
-      this.compressor.attack.value = 0.004;
-      this.compressor.release.value = 0.18;
+    this._unlocking = true;
+    try {
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.value = -14;
+        this.compressor.knee.value = 18;
+        this.compressor.ratio.value = 6;
+        this.compressor.attack.value = 0.004;
+        this.compressor.release.value = 0.18;
 
-      this.buses.master = this.ctx.createGain();
-      this.buses.music = this.ctx.createGain();
-      this.buses.sfx = this.ctx.createGain();
-      this.buses.ambient = this.ctx.createGain();
-      this.buses.voice = this.ctx.createGain();
+        this.buses.master = this.ctx.createGain();
+        this.buses.music = this.ctx.createGain();
+        this.buses.sfx = this.ctx.createGain();
+        this.buses.ambient = this.ctx.createGain();
+        this.buses.voice = this.ctx.createGain();
 
-      this.buses.music.connect(this.buses.master);
-      this.buses.sfx.connect(this.buses.master);
-      this.buses.ambient.connect(this.buses.master);
-      this.buses.voice.connect(this.buses.master);
-      this.buses.master.connect(this.compressor);
-      this.compressor.connect(this.ctx.destination);
+        this.buses.music.connect(this.buses.master);
+        this.buses.sfx.connect(this.buses.master);
+        this.buses.ambient.connect(this.buses.master);
+        this.buses.voice.connect(this.buses.master);
+        this.buses.master.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
 
-      this._buildSharedNoiseBuffer();
-      this._initAmbientLoops();
-      this._applyBusGains();
-    }
+        this._buildSharedNoiseBuffer();
+        this._initAmbientLoops();
+        this._applyBusGains();
+      }
 
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().then(() => {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().then(() => {
+          const prev = this.unlocked;
+          this.unlocked = this.ctx.state === 'running';
+          if (this.onUnlockChange && this.unlocked && !prev) {
+            this.onUnlockChange(this.unlocked);
+          }
+        }).catch(() => {});
+      } else {
+        const prev = this.unlocked;
         this.unlocked = this.ctx.state === 'running';
-        if (this.onUnlockChange) this.onUnlockChange(this.unlocked);
-      }).catch(() => {});
-    } else {
-      this.unlocked = this.ctx.state === 'running';
-      if (this.onUnlockChange) this.onUnlockChange(this.unlocked);
+        if (this.onUnlockChange && this.unlocked && !prev) {
+          this.onUnlockChange(this.unlocked);
+        }
+      }
+      return this.unlocked;
+    } finally {
+      this._unlocking = false;
     }
-    return this.unlocked;
   }
 
   onVisibilityChange(hidden) {

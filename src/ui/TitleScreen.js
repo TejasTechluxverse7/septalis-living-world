@@ -25,20 +25,20 @@ export class TitleScreen {
   }
 
   _unlockBrowserAudio() {
-    this.audio?.unlock();
-    this.voice?.unlockSpeech();
+    try { this.audio?.unlock(); } catch {}
+    try { this.voice?.unlockSpeech({ skipAudioUnlock: true }); } catch {}
   }
 
   _bindEvents() {
     this.btnBegin?.addEventListener('click', () => {
-      this._unlockBrowserAudio();
       this.hide();
+      this._unlockBrowserAudio();
       this.modeManager.startNewGame({ skipCinematic: false });
     });
 
     this.btnQuickStart?.addEventListener('click', () => {
-      this._unlockBrowserAudio();
       this.hide();
+      this._unlockBrowserAudio();
       this.modeManager.startNewGame({ skipCinematic: true });
     });
 
