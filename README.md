@@ -29,7 +29,7 @@ The World of Septalis is a free, open-source, browser-based living world simulat
 
 [![Watch The World of Septalis preview trailer thumbnail](./docs/assets/trailer-thumb.jpg)](https://www.youtube.com/watch?v=YOUR_YOUTUBE_VIDEO_ID)
 
-*Full 1080p MP4 demo reel is attached below once uploaded (`YOUR_YOUTUBE_VIDEO_ID` placeholder — drag and drop `demo.mp4` directly when editing on GitHub).*
+*`1080p` trailer recorded at [`docs/assets/demo.mp4`](./docs/assets/demo.mp4) (`70 s`, `21.12 MB`, played directly on the [GitHub Pages landing page](https://TejasTechluxverse7.github.io/septalis-living-world/)). GitHub only renders MP4s inline in READMEs when dragged directly into the GitHub web editor (`YOUR_YOUTUBE_VIDEO_ID` placeholder above).*
 
 <!-- Drag demo.mp4 here in the GitHub editor, then paste the generated link on its own line -->
 
@@ -314,7 +314,7 @@ Built with vanilla JavaScript, HTML5 Canvas 2D, WebGL via [`three.js`](https://t
 
 ## 🌟 Share Your World!
 
-If you enjoyed watching Septalis come alive, please **star the repository** and share your funniest hero rivalries, unlikely Orc/Demon friendships in Concordia, or most chaotic Wyvern raid moments in **[GitHub Discussions](https://github.com/TejasTechluxverse7/septalis-living-world/discussions)** or join the community on **[Discord (`https://discord.gg/YOUR_DISCORD_INVITE`)](https://discord.gg/YOUR_DISCORD_INVITE)**!
+If you enjoyed watching Septalis come alive, please **star the repository** and share your funniest hero rivalries, unlikely Orc/Demon friendships in Concordia, or most chaotic Wyvern raid moments in **[GitHub Discussions](https://github.com/TejasTechluxverse7/septalis-living-world/discussions)** or **[GitHub Issues](https://github.com/TejasTechluxverse7/septalis-living-world/issues)**!
 
 <details>
 <summary>🔍 Search keywords & project overview for discovery</summary>

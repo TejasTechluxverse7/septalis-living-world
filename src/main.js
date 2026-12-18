@@ -124,12 +124,12 @@ const ui = new GameHUD(world, renderer, {
 let acc = 0;
 let lastTime = performance.now();
 let startedIntro = false;
+const isRecordMode = urlParams.get('record') === '1';
+let recordManual = false;
+let virtualNowMs = performance.now();
 
-function frame(now) {
+function stepFrame(dt, wallDtMs, now) {
   const tFrame0 = performance.now();
-  const wallDtMs = now - lastTime;
-  const dt = Math.max(0, Math.min(wallDtMs / 1000, 0.1));
-  lastTime = now;
 
   if (!renderer.bakeReady) {
     const idx = renderer._bakeStepIdx;
@@ -141,10 +141,7 @@ function frame(now) {
         : 'Preparing character portraits & sprites...';
     const done = renderer.stepBake();
     ui.setLoadingProgress(renderer.bakeProgress, done ? 'Welcome to Septalis!' : label);
-    if (!done) {
-      requestAnimationFrame(frame);
-      return;
-    }
+    if (!done) return false;
   }
 
   if (!startedIntro) {
@@ -203,8 +200,61 @@ function frame(now) {
   const activeCpuMs = performance.now() - tFrame0;
   const focused = typeof document === 'undefined' ? true : !document.hidden;
   perf.recordFrame(now, wallDtMs, activeCpuMs, focused, world.paused);
+  return true;
+}
 
-  requestAnimationFrame(frame);
+if (isRecordMode && typeof window !== 'undefined') {
+  window.__septalisRecord = {
+    get ready() { return Boolean(renderer.bakeReady && startedIntro); },
+    get paused() { return recordManual; },
+    pauseLoop() {
+      recordManual = true;
+      virtualNowMs = performance.now();
+    },
+    resumeLoop() {
+      if (!recordManual) return;
+      recordManual = false;
+      lastTime = performance.now();
+      requestAnimationFrame(frame);
+    },
+    advance(dt = 1 / 30) {
+      virtualNowMs += dt * 1000;
+      stepFrame(dt, dt * 1000, virtualNowMs);
+    },
+    get state() {
+      return {
+        world,
+        renderer,
+        ui,
+        hero,
+        story,
+        cinematic,
+        modeManager,
+        invasions,
+        quests,
+        projectChar(c) {
+          if (!renderer.is3D || !renderer.cameraRigs || !c) return null;
+          const gy = Math.max(0, renderer.terrain.getHeightAt(c.x, c.y));
+          const v = renderer.cameraRigs._lookVec.clone().set(c.x, gy + 5.0, c.y);
+          v.project(renderer.cameraRigs.camera);
+          if (v.z < -1 || v.z > 1) return null;
+          return {
+            sx: (v.x * 0.5 + 0.5) * renderer.width,
+            sy: (-v.y * 0.5 + 0.5) * renderer.height
+          };
+        }
+      };
+    }
+  };
+}
+
+function frame(now) {
+  if (recordManual) return;
+  const wallDtMs = now - lastTime;
+  const dt = Math.max(0, Math.min(wallDtMs / 1000, 0.1));
+  lastTime = now;
+  stepFrame(dt, wallDtMs, now);
+  if (!recordManual) requestAnimationFrame(frame);
 }
 
 requestAnimationFrame(frame);

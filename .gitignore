@@ -4,3 +4,7 @@ desktop.ini
 *.log
 _tmp*
 screenshots/_probe.png
+frames/
+tools/record/frames/
+tools/record/node_modules/
+tools/record/*.mp4
