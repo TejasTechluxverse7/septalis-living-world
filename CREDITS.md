@@ -17,3 +17,9 @@
 ## Optional User Overrides
 
 Users can supply custom `.png` sprite sheets, `.glb` models, or `.mp3`/`.ogg`/`.wav` audio clips in local `/assets/` subdirectories without modifying engine code; the simulation gracefully falls back to procedural generation whenever external files are absent.
+
+## Trailer Narration, Sound & Music (`tools/record/`)
+
+- **Narration Voice Engine:** Synthesized via **Microsoft Edge Neural TTS** (`edge-tts` Python client, MIT-licensed wrapper calling Microsoft's online speech synthesis service; voices: `en-US-GuyNeural` and `en-US-ChristopherNeural`), with optional **Piper TTS** (MIT) or offline Windows `System.Speech.Synthesis` fallbacks configured in [`tools/record/AUDIO.md`](./tools/record/AUDIO.md).
+- **Trailer Sound Effects & Ambience:** Rendered directly from Septalis's own procedural WebAudio [`AudioManager`](./src/AudioManager.js) via `OfflineAudioContext` — zero external SFX libraries.
+- **Trailer Background Music:** **No external/copyrighted music used.** Mixed over a basic procedural WebAudio ambient chord pad generated locally by [`tools/record/make_sfx.mjs`](./tools/record/make_sfx.mjs) (`music.mp3` absent by default).

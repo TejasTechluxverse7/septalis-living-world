@@ -8,3 +8,6 @@ frames/
 tools/record/frames/
 tools/record/node_modules/
 tools/record/*.mp4
+tools/record/audio/
+tools/record/out/*
+!tools/record/out/demo.srt

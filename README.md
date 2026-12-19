@@ -29,9 +29,9 @@ The World of Septalis is a free, open-source, browser-based living world simulat
 
 [![Watch The World of Septalis preview trailer thumbnail](./docs/assets/trailer-thumb.jpg)](https://youtu.be/9bwfNzYWLqQ)
 
-**[▶ Watch Full 1080p Trailer on YouTube](https://youtu.be/9bwfNzYWLqQ)** · **[🎬 Open MP4 (`demo.mp4`, `21.12 MB`)](./docs/assets/demo.mp4)**
+**[▶ Watch Full 1080p Trailer on YouTube](https://youtu.be/9bwfNzYWLqQ)** · **[🎬 Open Narrated MP4 (`demo.mp4`, `22.77 MB`)](./docs/assets/demo.mp4)**
 
-*Click the preview above to watch the trailer on YouTube. To embed an inline MP4 player inside this README on GitHub, drag and drop `docs/assets/demo.mp4` directly into the GitHub web editor below.*
+*Click the preview above to watch the narrated `1080p` trailer (with voiceover, game `AudioManager` SFX, ambience, and subtitle track [`demo.srt`](./tools/record/out/demo.srt)). To embed an inline MP4 player inside this README on GitHub, drag and drop `docs/assets/demo.mp4` directly into the GitHub web editor below.*
 
 <!-- Drag demo.mp4 here in the GitHub editor, then paste the generated link on its own line -->
 

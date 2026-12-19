@@ -1,0 +1,129 @@
+{
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "totalFrames": 2100,
+  "durationSec": 70,
+  "fadeInSec": 0.5,
+  "fadeOutSec": 0.5,
+  "shots": [
+    {
+      "id": "shot_01_sunrise",
+      "title": "Title Screen & Dawn Over Septalis",
+      "start": 0,
+      "end": 5,
+      "duration": 5,
+      "events": [
+        { "t": 0.0, "type": "title_screen", "label": "Title card visible over sunlit Concordia" },
+        { "t": 2.2, "type": "ui_click", "label": "Click Begin Journey -> Opening sunrise" }
+      ]
+    },
+    {
+      "id": "shot_02_flyover",
+      "title": "Nine-Island Archipelago Flyover",
+      "start": 5,
+      "end": 15,
+      "duration": 10,
+      "events": [
+        { "t": 5.0, "type": "island", "label": "Valoria" },
+        { "t": 6.1, "type": "island", "label": "Feybloom" },
+        { "t": 7.2, "type": "island", "label": "Sylvanis" },
+        { "t": 8.3, "type": "island", "label": "Wildwood" },
+        { "t": 9.4, "type": "island", "label": "Stonehammer" },
+        { "t": 10.5, "type": "island", "label": "Grom'gar" },
+        { "t": 11.6, "type": "island", "label": "Abyssal Reach" },
+        { "t": 12.7, "type": "island", "label": "Coralcrest" },
+        { "t": 13.8, "type": "island", "label": "Concordia" }
+      ]
+    },
+    {
+      "id": "shot_03_daynight",
+      "title": "Day to Dusk to Night Timelapse",
+      "start": 15,
+      "end": 25,
+      "duration": 10,
+      "events": [
+        { "t": 15.0, "type": "sun_day", "label": "Daylight shadows across Concordia" },
+        { "t": 18.9, "type": "sun_dusk", "label": "Golden dusk god rays" },
+        { "t": 22.0, "type": "sun_night", "label": "Lanterns, windows, and plaza lights ignite" }
+      ]
+    },
+    {
+      "id": "shot_04_inspector",
+      "title": "Character Inspector & 3rd-Person Follow",
+      "start": 25,
+      "end": 33,
+      "duration": 8,
+      "events": [
+        { "t": 25.0, "type": "ui_click", "label": "Click character -> open Inspector & portrait" },
+        { "t": 28.5, "type": "ui_click", "label": "Click Follow (3rd-Person)" }
+      ]
+    },
+    {
+      "id": "shot_05_concordia",
+      "title": "Concordia Market & Guild Hall Trading",
+      "start": 33,
+      "end": 40,
+      "duration": 7,
+      "events": [
+        { "t": 33.0, "type": "market", "label": "Citizens & adventurers trade around Concordia Plaza" },
+        { "t": 35.5, "type": "quest_chime", "label": "Guild contracts & bazaar activity" }
+      ]
+    },
+    {
+      "id": "shot_06_combat",
+      "title": "Player Mode Combat, Skills & Resonance",
+      "start": 40,
+      "end": 50,
+      "duration": 10,
+      "events": [
+        { "t": 40.0, "type": "spawn_goblins", "label": "Switch to Player Mode & spawn 5 Goblins" },
+        { "t": 40.15, "type": "footstep_run", "label": "Sprint toward target" },
+        { "t": 40.6, "type": "sword_hit", "label": "Combo attack 1 + hit" },
+        { "t": 41.13, "type": "sword_hit", "label": "Combo attack 2 + hit" },
+        { "t": 41.67, "type": "sword_hit", "label": "Combo attack 3 finisher" },
+        { "t": 42.13, "type": "skill_cast", "label": "Skill 1 (Crimson Crescent)" },
+        { "t": 43.0, "type": "sword_hit", "label": "Melee combo hit" },
+        { "t": 43.87, "type": "skill_cast", "label": "Skill 2 (Gale Spin)" },
+        { "t": 45.0, "type": "resonance_ignite", "label": "Activate Resonance Overdrive" },
+        { "t": 45.67, "type": "heavy_hit", "label": "Resonance strike 1" },
+        { "t": 46.83, "type": "skill_cast", "label": "Skill 3 (Hero's Blessing)" },
+        { "t": 48.17, "type": "heavy_hit", "label": "Resonance strike 2" },
+        { "t": 48.5, "type": "skill_cast", "label": "Skill 1 (Crimson Crescent)" }
+      ]
+    },
+    {
+      "id": "shot_07_incursion",
+      "title": "Wyvern Raid Incursion at Valoria",
+      "start": 50,
+      "end": 57,
+      "duration": 7,
+      "events": [
+        { "t": 50.0, "type": "wyvern_raid", "label": "Wyvern Raid alert banner triggers over Valoria" },
+        { "t": 52.2, "type": "thunder_impact", "label": "Dusk storm raid tension" }
+      ]
+    },
+    {
+      "id": "shot_08_summoning_dk",
+      "title": "Summoning Ritual & Demon King Malakor",
+      "start": 57,
+      "end": 65,
+      "duration": 8,
+      "events": [
+        { "t": 57.0, "type": "summon_ritual", "label": "Concordia Summoning Ritual light beams" },
+        { "t": 60.67, "type": "demon_king_enter", "label": "Abyssal Reach close-up of Demon King Malakor" },
+        { "t": 62.5, "type": "demon_cutin", "label": "512px Obsidian Eclipse cut-in card" }
+      ]
+    },
+    {
+      "id": "shot_09_endcard",
+      "title": "End Card",
+      "start": 65,
+      "end": 70,
+      "duration": 5,
+      "events": [
+        { "t": 65.0, "type": "end_chime", "label": "End card fade-in over sunset Concordia" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "fps": 30,
+  "maxWordsPerSec": 2.7,
+  "endPaddingSec": 0.3,
+  "lines": [
+    {
+      "id": "n01_intro",
+      "shotId": "shot_01_sunrise",
+      "start": 0.25,
+      "maxDuration": 4.45,
+      "speaker": "narrator",
+      "text": "Beyond every map lies Septalis, nine islands under one sun."
+    },
+    {
+      "id": "n02_peoples",
+      "shotId": "shot_02_flyover",
+      "start": 5.10,
+      "maxDuration": 5.45,
+      "speaker": "narrator",
+      "text": "Humans, elves, orcs, dwarves, fairies, and merfolk each have a home."
+    },
+    {
+      "id": "n03_realms",
+      "shotId": "shot_02_flyover",
+      "start": 10.75,
+      "maxDuration": 3.95,
+      "speaker": "narrator",
+      "text": "From sunny coasts to volcanic peaks, every soul walks free."
+    },
+    {
+      "id": "n04_sun_cycle",
+      "shotId": "shot_03_daynight",
+      "start": 15.25,
+      "maxDuration": 4.50,
+      "speaker": "narrator",
+      "text": "A real-time sun cycle drives shadows, dusk skies, and daily life."
+    },
+    {
+      "id": "n05_night_lights",
+      "shotId": "shot_03_daynight",
+      "start": 20.05,
+      "maxDuration": 4.65,
+      "speaker": "narrator",
+      "text": "When night falls, lanterns awaken, and dangers stir across the sea."
+    },
+    {
+      "id": "n06_inspector",
+      "shotId": "shot_04_inspector",
+      "start": 25.25,
+      "maxDuration": 7.45,
+      "speaker": "narrator",
+      "text": "Every soul has free will. Inspect someone, and follow them."
+    },
+    {
+      "id": "n07_concordia",
+      "shotId": "shot_05_concordia",
+      "start": 33.25,
+      "maxDuration": 6.45,
+      "speaker": "narrator",
+      "text": "In Concordia, the City of Harmony, peaceful species trade beside the grand guild hall."
+    },
+    {
+      "id": "n08_combat",
+      "shotId": "shot_06_combat",
+      "start": 40.25,
+      "maxDuration": 9.45,
+      "speaker": "narrator",
+      "text": "Take control in Player Mode to battle goblin packs, cast skills, and ignite Resonance."
+    },
+    {
+      "id": "n09_incursion",
+      "shotId": "shot_07_incursion",
+      "start": 50.25,
+      "maxDuration": 6.45,
+      "speaker": "narrator",
+      "text": "Sudden Wyvern raids strike outer islands with alert banners and fierce kingdom defense."
+    },
+    {
+      "id": "n10_summoning",
+      "shotId": "shot_08_summoning_dk",
+      "start": 57.20,
+      "maxDuration": 3.55,
+      "speaker": "narrator",
+      "text": "Three travelers arrive from beyond the sky."
+    },
+    {
+      "id": "n11_demon_king",
+      "shotId": "shot_08_summoning_dk",
+      "start": 61.00,
+      "maxDuration": 3.70,
+      "speaker": "demon_king",
+      "text": "And behind them all, the Demon King waits."
+    },
+    {
+      "id": "n12_endcard",
+      "shotId": "shot_09_endcard",
+      "start": 65.25,
+      "maxDuration": 4.35,
+      "speaker": "narrator",
+      "text": "The World of Septalis. Play free in your browser."
+    }
+  ]
+}

@@ -915,6 +915,28 @@ async function main() {
       console.log('[record] ffprobe demo.mp4:\n' + probe.trim());
     }
 
+    const shotMetadata = {
+      fps: FPS,
+      width: WIDTH,
+      height: HEIGHT,
+      totalFrames: frameIdx,
+      durationSec: +totalSec.toFixed(2),
+      fadeInSec: 0.5,
+      fadeOutSec: 0.5,
+      shots: [
+        { id: 'shot_01_sunrise', title: 'Title Screen & Dawn Over Septalis', start: 0, end: 5, duration: 5 },
+        { id: 'shot_02_flyover', title: 'Nine-Island Archipelago Flyover', start: 5, end: 15, duration: 10 },
+        { id: 'shot_03_daynight', title: 'Day to Dusk to Night Timelapse', start: 15, end: 25, duration: 10 },
+        { id: 'shot_04_inspector', title: 'Character Inspector & 3rd-Person Follow', start: 25, end: 33, duration: 8 },
+        { id: 'shot_05_concordia', title: 'Concordia Market & Guild Hall Trading', start: 33, end: 40, duration: 7 },
+        { id: 'shot_06_combat', title: 'Player Mode Combat, Skills & Resonance', start: 40, end: 50, duration: 10 },
+        { id: 'shot_07_incursion', title: 'Wyvern Raid Incursion at Valoria', start: 50, end: 57, duration: 7 },
+        { id: 'shot_08_summoning_dk', title: 'Summoning Ritual & Demon King Malakor', start: 57, end: 65, duration: 8 },
+        { id: 'shot_09_endcard', title: 'End Card', start: 65, end: +totalSec.toFixed(2), duration: +(totalSec - 65).toFixed(2) }
+      ]
+    };
+    fs.writeFileSync(path.join(__dirname, 'shots.json'), JSON.stringify(shotMetadata, null, 2));
+
     console.log('\n[record] Summary:', JSON.stringify({
       ...stats,
       demoMp4Mb: +(fs.statSync(outMp4).size / (1024 * 1024)).toFixed(2),
